@@ -72,6 +72,10 @@ TPL_TICKET_ZERO = template("RealmRaid", "ticketZero.png")
 # happen. The message says why. Measured 1.000 on the frame it came from
 # against 0.381 on an unrelated screen.
 TPL_NO_PASSES = template("RealmRaid", "noPasses.png")
+# The padlock beside "Line-up", closed and lit: attacks go straight into battle.
+# Open, they stop on the deployment screen. Measured 0.96 on a Japanese and a
+# global board against 0.64 for the open one.
+TPL_LINEUP_LOCKED = template("RealmRaid", "lineupLocked.png")
 TPL_IN_BATTLE = template("RealmRaid", "battle.png")
 # The face of an OK button only, ends and top rule cut off: the Refresh
 # confirmation draws its OK with a diamond at each end, and the whole plain
@@ -286,6 +290,10 @@ THROW_PRESS_LIMIT = 12
 # Fights in a row that could not be left before the run ends. Carrying on would
 # win the board the player asked not to win.
 THROW_FAILURE_LIMIT = 2
+LINEUP_LOCK_ACCURACY = 0.8
+# Presses of the padlock that did not change it before it is left alone. Not
+# worth stopping for: fights are left, and Ready pressed, either way.
+LINEUP_LOCK_ATTEMPTS = 3
 # Barriers on an individual board.
 BOARD_CARDS = 9
 # For counting the lost marks. On a 2400x1080 phone the stretch to template size
@@ -359,6 +367,9 @@ class RealmRaidWorker(TaskWorker):
         self._throw_confirmed = False
         self._throw_presses = 0
         self._throw_failures = 0
+        self._lock_point = self._geometry.point(geometry.LINEUP_LOCK_POINT)
+        self._lock_region = self._geometry.region(geometry.LINEUP_LOCK_REGION)
+        self._lock_presses = 0
         # Lost for real on this board; see REAL_LOSS_LIMIT.
         self._real_losses = 0
         # Thrown on this board, and whether a fight was won since the last one.
@@ -588,6 +599,10 @@ class RealmRaidWorker(TaskWorker):
                 # Recognised, deliberately idle: the game said to wait.
                 self._sleep(AMNESTY_POLL_SECONDS)
                 return False
+            # Decided here, where the board is clear: an open card dims it.
+            self._throw_next = self._wants_a_loss()
+            if self._sets_the_lineup_lock():
+                return False
             verdict = self._ticket_verdict()
             if verdict == TICKETS_GONE:
                 return True
@@ -595,8 +610,6 @@ class RealmRaidWorker(TaskWorker):
                 # Hold still rather than attack: a click would start a battle
                 # and the next reading would land on the wrong screen again.
                 return False
-            # Decided here, where the board is clear: an open card dims it.
-            self._throw_next = self._wants_a_loss()
             # TICKETS_LEFT, or TICKETS_PROBE — which attacks in exactly the
             # same way, and is judged by whether a battle follows.
             if self._handle_enemy_section(section):
@@ -1000,6 +1013,29 @@ class RealmRaidWorker(TaskWorker):
             return False
         return max(len(self._lost_cards()), self._thrown) < self._throw_losses
 
+    def _sets_the_lineup_lock(self) -> bool:
+        """Open the padlock to lose, close it to win. True when it was pressed.
+
+        Unlocked, an attack stops on the deployment screen, and leaving from
+        there is already a loss: no fight runs that could be won by accident.
+        """
+        if (not self._throw_losses or self._lock_presses >= LINEUP_LOCK_ATTEMPTS
+                or self._on_guild_board()):
+            return False
+        locked = self._find(TPL_LINEUP_LOCKED, LINEUP_LOCK_ACCURACY, gray=False,
+                            region=self._lock_region) is not None
+        if locked != self._throw_next:
+            self._lock_presses = 0
+            return False
+        if self._control.click(self._lock_point):
+            self._lock_presses += 1
+            logger.info("%s the lineup (press %d)",
+                        "Unlocking" if locked else "Locking", self._lock_presses)
+            if self._lock_presses >= LINEUP_LOCK_ATTEMPTS:
+                logger.warning("The lineup padlock does not change; leaving it alone")
+        self._sleep(POPUP_SETTLE_SECONDS)
+        return True
+
     def _lost_cards(self) -> List[Point]:
         """The cards carrying a lost mark, named as section.png would name them."""
         dx, dy = self._geometry.size(geometry.LOST_MARK_TO_CARD)
@@ -1044,13 +1080,7 @@ class RealmRaidWorker(TaskWorker):
         if self._find(TPL_LEAVE_BATTLE) is not None:
             if self._control.click(self._throw_confirm) and not self._throw_confirmed:
                 self._throw_confirmed = True
-                self._throw_failures = 0
-                self._thrown += 1
-                self._won_since_throw = False
-                self._loss_expected = True
-                self._note_battle()
-                logger.info("Left the battle (%d/%d on this board)",
-                            self._thrown, self._throw_losses)
+                self._note_throw()
             self._sleep(POPUP_SETTLE_SECONDS)
             return True
         if (self._throw_confirmed
@@ -1061,6 +1091,9 @@ class RealmRaidWorker(TaskWorker):
                 or self._find(TPL_FAILED, gray=False) is not None
                 or self._find(TPL_FINISHED_BATTLE, gray=False,
                               scales=VICTORY_DRUM_SCALES) is not None):
+            if self._throw_presses and not self._throw_confirmed:
+                # Out without being asked, as the deployment screen may allow.
+                self._note_throw()
             self._throwing = False
             return False
         if self._throw_presses >= THROW_PRESS_LIMIT:
@@ -1084,6 +1117,16 @@ class RealmRaidWorker(TaskWorker):
             self._throw_presses += 1
         self._sleep(THROW_PRESS_GAP_SECONDS)
         return True
+
+    def _note_throw(self) -> None:
+        """One more fight left on purpose."""
+        self._throw_failures = 0
+        self._thrown += 1
+        self._won_since_throw = False
+        self._loss_expected = True
+        self._note_battle()
+        logger.info("Left the battle (%d/%d on this board)",
+                    self._thrown, self._throw_losses)
 
     def _handle_leave_battle(self) -> bool:
         """Answer "Sure you want to leave the battle?" with Cancel.

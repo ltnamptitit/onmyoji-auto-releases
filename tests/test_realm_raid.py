@@ -1892,11 +1892,14 @@ CARDS = [(x, y) for y in (141, 259, 377) for x in (380, 672, 964)]
 class RaidGame:
     """A game that plays along: a board, fights, and the way out of them."""
 
-    def __init__(self, worker, lost=0, leaves=True, ready_first=False):
+    def __init__(self, worker, lost=0, leaves=True, asks=True, locked=True,
+                 lock_works=True):
         self.control, self.worker = worker._control, worker
         self.cards = {card: "lost" if i < lost else "open"
                       for i, card in enumerate(CARDS)}
-        self.leaves, self.ready_first = leaves, ready_first
+        self.leaves, self.asks = leaves, asks
+        self.locked, self.lock_works = locked, lock_works
+        self.left_from = []
         self.fighting, self.log, self.boards = None, [], 0
         self.control.match_score = 0.95
         self.real_click = self.control.click
@@ -1918,6 +1921,8 @@ class RaidGame:
                 if points:
                     c.matches[template] = points[0]
             c.matches[realm_raid.TPL_REFRESH] = REFRESH_AT
+            if self.locked:
+                c.matches[realm_raid.TPL_LINEUP_LOCKED] = geometry.LINEUP_LOCK_POINT
         elif screen == "ready":
             c.matches[realm_raid.TPL_READY_TAP] = (560, 616)
         elif screen == "ask":
@@ -1936,14 +1941,23 @@ class RaidGame:
             dx, dy = geometry.ATTACK_BUTTON_OFFSET
             self.control.match_point = (point[0] + dx, point[1] + dy)
         elif self.screen == "board" and point == self.control.match_point:
-            self.show("ready" if self.ready_first else "fight")
+            self.show("fight" if self.locked else "ready")
+        elif self.screen == "board" and point == w._lock_point:
+            if self.lock_works:
+                self.locked = not self.locked
+            self.show("board")
         elif self.screen == "board" and point == REFRESH_AT:
             self.deal("refresh")
             self.show("board")
         elif self.screen == "ready" and point == w._ready_button:
             self.show("fight")
-        elif self.screen == "fight" and point == w._throw_back and self.leaves:
-            self.show("ask")
+        elif (self.screen in ("ready", "fight") and point == w._throw_back
+                and self.leaves):
+            self.left_from.append(self.screen)
+            if self.asks:
+                self.show("ask")
+            else:
+                self.end("lost", "failed")
         elif self.screen == "ask" and point == w._throw_confirm:
             self.end("lost", "failed")
         elif self.screen in ("failed", "won"):
@@ -1973,14 +1987,47 @@ class RaidGame:
         raise AssertionError("never got there: %s on %s" % (self.log, self.screen))
 
 
-@pytest.mark.parametrize("ready_first", [False, True])
-def test_each_board_is_lost_enough_then_won_outright(stub_control, ready_first):
+@pytest.mark.parametrize("asks", [True, False])
+@pytest.mark.parametrize("locked", [True, False])
+def test_each_board_is_lost_enough_then_won_outright(stub_control, locked, asks):
     worker = stub_control(throw_losses=5, auto_refresh=True, stop_on_defeat=True)
-    game = RaidGame(worker, ready_first=ready_first)
+    game = RaidGame(worker, locked=locked, asks=asks)
     game.play(lambda g: g.boards == 2)
     board = ["lost"] * 5 + ["won"] * 9 + ["new board"]
     assert game.log == board * 2
     assert worker._defeats == 0, "a loss asked for was reported as a defeat"
+    assert game.left_from == ["ready"] * 10, "a fight to lose was allowed to start"
+    assert game.locked, "won the board with the lineup still unlocked"
+
+
+@pytest.mark.parametrize("locked", [True, False])
+def test_a_padlock_that_will_not_move_stops_nothing(stub_control, locked):
+    worker = stub_control(throw_losses=5)
+    game = RaidGame(worker, locked=locked, lock_works=False)
+    game.play(lambda g: g.boards == 1)
+    assert game.log == ["lost"] * 5 + ["won"] * 9 + ["new board"]
+    presses = worker._control.clicks.count(worker._lock_point)
+    assert presses == realm_raid.LINEUP_LOCK_ATTEMPTS
+
+
+def test_the_padlock_is_left_alone_with_the_option_off(stub_control):
+    worker = stub_control()
+    game = RaidGame(worker, locked=False)
+    game.play(lambda g: g.boards == 1)
+    assert worker._lock_point not in worker._control.clicks
+
+
+@pytest.mark.parametrize("folder, client", [("tall", (1122, 701)), ("wide", (1399, 633))])
+def test_the_closed_padlock_is_found_where_it_is_pressed(folder, client):
+    path = Path(__file__).parent / "fixtures" / folder / "raid_individual.jpg"
+    control = bare_control(client=client)
+    frame = read_image(str(path))
+    control._grab = lambda *_a, **_k: frame
+    worker = RealmRaidWorker(hwnd=1, control=control, throw_losses=5)
+    at = worker._find(realm_raid.TPL_LINEUP_LOCKED, realm_raid.LINEUP_LOCK_ACCURACY,
+                      gray=False, region=worker._lock_region)
+    assert at is not None
+    assert max(abs(a - b) for a, b in zip(at, worker._lock_point)) <= 6
 
 
 def test_losses_already_on_the_board_count(stub_control):

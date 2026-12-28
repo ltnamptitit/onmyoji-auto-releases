@@ -440,7 +440,9 @@ REALM_RAID_FIELDS = (
                     "một cấp. Bật mục này thì ở mỗi bảng cá nhân tác vụ vào trận "
                     "rồi thoát ra ngay cho tới khi đủ số trận thua đã chọn, sau "
                     "đó đánh thắng cả 9 thẻ, gồm cả các thẻ vừa thua. Trận "
-                    "thua thật cũng được tính vào số đó; thua thật 3 trận trên "
+                    "thua thật cũng được tính vào số đó. Tool tự mở khóa đội "
+                    "hình lúc cần thua để dừng ở màn xếp đội rồi thoát, và khóa "
+                    "lại lúc cần thắng. Thua thật 3 trận trên "
                     "một bảng thì bỏ các thẻ thua và bấm Refresh. Không áp dụng "
                     "cho kết giới hội."),
     Field("", NOTE, "\"Hết vé thì phá kết giới hội\": hết vé cá nhân thì tác "

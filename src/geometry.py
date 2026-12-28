@@ -424,6 +424,9 @@ RAID_LEAVE_CANCEL: Point = centre((470, 376))
 # RealmRaidWorker._handle_throw. They are no way off an unrecognised screen: an
 # arrow used for that was withdrawn once already, because a raid battle matches
 # no template at all, so "unrecognised" is the ordinary state during every fight.
+# The padlock beside "Line-up" on the individual board, and where to look for it.
+LINEUP_LOCK_POINT: Point = centre((731, 526))
+LINEUP_LOCK_REGION: Region = middle(centre(((700, 490), (762, 562))))
 # From the middle of a card's lost mark to where section.png would match the same
 # card. Measured on a 2400x1080 board: 15 to 17 across, 12 up, at 1.706 scale.
 LOST_MARK_TO_CARD: Point = (9, -7)
