@@ -29,6 +29,18 @@ def of_package(package: str) -> str:
     return JAPAN if package == JAPAN_PACKAGE else GLOBAL
 
 
+# A PC window has no package name to ask for, and both clients may carry the
+# same title. What is left is where the game was installed. This is a guess -
+# DMM lets the folder be changed - which is why the "PC game" setting
+# (``tasks.pc_client``) can overrule it.
+JAPAN_PATH_MARK = "dmm"
+
+
+def of_program(path: str) -> str:
+    """The client a PC game is, going by where it is installed."""
+    return JAPAN if JAPAN_PATH_MARK in path.casefold() else GLOBAL
+
+
 def localised(template_path: str, client: str) -> str:
     """This client's own version of a template, or the shared one.
 

@@ -74,6 +74,39 @@ def _query_process_awareness(hwnd: int) -> int:
         ctypes.windll.kernel32.CloseHandle(handle)
 
 
+def process_path(hwnd: int) -> str:
+    """Full path of the program that owns ``hwnd``; empty when Windows won't say.
+
+    Here because it needs the same limited process handle as the awareness
+    query above. It reads the name only, never the process's memory.
+    """
+    try:
+        # Its own copy of the library: a restype set on ``ctypes.windll`` is
+        # shared with every other caller. Handles are pointer-sized, and the
+        # default int return would cut them.
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        pid = ctypes.c_ulong()
+        _user32().GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        handle = kernel.OpenProcess(
+            _PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+        if not handle:
+            return ""
+        try:
+            size = ctypes.c_ulong(1024)
+            text = ctypes.create_unicode_buffer(size.value)
+            if not kernel.QueryFullProcessImageNameW(
+                    ctypes.c_void_p(handle), 0, text, ctypes.byref(size)):
+                return ""
+            return text.value
+        finally:
+            kernel.CloseHandle(ctypes.c_void_p(handle))
+    except Exception:      # noqa: BLE001 - an unanswerable handle has no path
+        logger.debug("Could not read the program behind 0x%08x", hwnd,
+                     exc_info=True)
+        return ""
+
+
 def process_is_dpi_aware(hwnd: int) -> bool:
     """Whether that window's process draws in real screen pixels.
 

@@ -45,6 +45,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import game_client
 import geometry
 import i18n
 import realm_raid
@@ -302,6 +303,11 @@ def coerce_fields(
 ACCEPT = "Chấp nhận"
 REFUSE = "Từ chối"
 
+# Which client a PC game window runs; see :func:`pc_client`.
+PC_AUTO = "Tự nhận"
+PC_GLOBAL = "Global"
+PC_JAPAN = "Nhật (DMM)"
+
 # ── settings that belong to the app, not to a task ───────────────────────────
 
 # A co-op Wanted Quest invite is a dialog somebody else opens on your window.
@@ -310,6 +316,8 @@ REFUSE = "Từ chối"
 # choice: an unanswered dialog is exactly the problem being solved.
 APP_FIELDS: Tuple[Field, ...] = (
     Field("wanted_invite", SEGMENTED, "Lời mời truy", (REFUSE, ACCEPT), REFUSE),
+    Field("pc_client", SEGMENTED, "Bản game trên PC",
+          (PC_AUTO, PC_GLOBAL, PC_JAPAN), PC_AUTO),
     Field("notify_on_finish", TOGGLE, "Thông báo khi xong", default=False),
     Field("pause_while_hovering", TOGGLE,
           "Ngừng bấm khi chuột ở trên cửa sổ game", default=True),
@@ -331,6 +339,9 @@ APP_FIELDS: Tuple[Field, ...] = (
 # Explanations shown under each app setting in the dialog.
 APP_FIELD_NOTES = {
     "language": "Đổi ngôn ngữ thì đóng tool rồi mở lại để áp dụng.",
+    "pc_client": "Cửa sổ game PC là bản nào, để tool dùng đúng ảnh nhận diện. "
+                 "Tự nhận dựa vào thư mục cài game; nhận sai thì chọn tay. "
+                 "Giả lập luôn được nhận riêng. Đổi xong thì bấm Bắt đầu lại.",
     "snapshot_hotkey":
         "Chụp cửa sổ game đang ở trước mà không cần rời game. Để trống là tắt.",
     "wanted_invite": "Người khác mời co-op Truy nã: hộp thoại che màn hình và "
@@ -375,6 +386,15 @@ def text_scale(value: Any) -> float:
         return 1.0
     low, high = TEXT_SCALE_RANGE
     return scale if low <= scale <= high else 1.0
+
+
+def pc_client(setting: Any, program: str) -> str:
+    """The client of a PC window: as set, or by its install path on auto."""
+    if setting == PC_JAPAN:
+        return game_client.JAPAN
+    if setting == PC_GLOBAL:
+        return game_client.GLOBAL
+    return game_client.of_program(program)
 
 
 def app_defaults() -> Dict[str, Any]:

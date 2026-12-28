@@ -240,8 +240,13 @@ Tỉ lệ cao hơn 16:10 (4:3) và dài hơn 2688x1216 chưa đo nên APK từ c
 `game_client.py` phân biệt bản Nhật bằng tên gói Android của app đang ở trước
 (`com.netease.onmyoji.na`), hỏi lại ở mỗi lần Start. Ảnh mẫu riêng nằm trong
 `screenshots/jp/<Tác vụ>/`, cùng tên với ảnh gốc; thiếu ảnh nào thì dùng ảnh chung.
-Tác vụ chưa có ảnh Nhật thì để `on_japanese=False` và Start từ chối. Cửa sổ game Nhật
-trên PC và bản APK hiện vẫn bị coi là Global.
+Tác vụ chưa có ảnh Nhật thì để `on_japanese=False` và Start từ chối. Bản APK hiện vẫn
+bị coi là Global.
+
+Cửa sổ game trên PC không có tên gói để hỏi, nên theo mục "Bản game trên PC" trong Cài
+đặt. "Tự nhận" chỉ là đoán: đường dẫn file .exe có chữ `dmm` thì là bản Nhật. Đường dẫn
+thật được ghi vào log ở mỗi lần Start (`PC game client: ...`). **Chưa thử trên game DMM
+thật**: ảnh Nhật hiện có đều cắt từ giả lập.
 
 Còn thiếu ảnh Nhật: nút tự chọn đội hình, bảng thành tựu và màn chạm-bỏ-qua của Đấu
 PvP; cooldown kết giới hội; lời mời Wanted Quest. Thẻ kết quả Ném đậu ghi tên theo

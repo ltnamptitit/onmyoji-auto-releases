@@ -124,10 +124,7 @@ class AdbControl(GameControl):
         package = self._game_package()
         if not package:
             return
-        client = game_client.of_package(package)
-        if client != self.client:
-            self.client = client
-            self._templates.clear()
+        self.set_client(game_client.of_package(package))
 
     def refresh_metrics(self) -> None:
         """Every Start comes through here, on a control the preview may have

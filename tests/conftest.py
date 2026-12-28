@@ -252,6 +252,12 @@ class FakeControl:
     def refresh_metrics(self):
         pass
 
+    def executable(self):
+        return ""
+
+    def set_client(self, client):
+        self.client = client
+
     def full_shot(self):
         return None
 

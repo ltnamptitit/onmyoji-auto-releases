@@ -260,6 +260,12 @@ class GameSession:
             # there is no window here to size.
             realm_raid.resize_game_window(self.hwnd)
         control.refresh_metrics()
+        if not self.window.is_emulator:
+            # An emulator's control has just asked the emulator itself.
+            path = control.executable()
+            control.set_client(tasks.pc_client(config.get("pc_client"), path))
+            logger.info("PC game client: %s (program %r)",
+                        control.client or "global", path)
         if control.client == game_client.JAPAN and not spec.on_japanese:
             self.status = ERROR
             self.message = (tr("Tác vụ “%s” chưa hỗ trợ bản game Nhật")

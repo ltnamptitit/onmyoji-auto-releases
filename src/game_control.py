@@ -150,6 +150,17 @@ class GameControl:
         self._last_frame = None
         self._measure_window()
 
+    def executable(self) -> str:
+        """Full path of the program behind the window; empty if not told."""
+        return dpi.process_path(self.hwnd)
+
+    def set_client(self, client: str) -> None:
+        """Match with this client's pictures from now on."""
+        if client != self.client:
+            self.client = client
+            # Cached under the shared path, so they would be the old client's.
+            self._templates.clear()
+
     def window_dpi(self) -> int:
         """Display scaling of the monitor this window is on, as a percentage.
 

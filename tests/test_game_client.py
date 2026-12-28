@@ -6,6 +6,7 @@ import adb
 import adb_control
 import game_client
 import paths
+import tasks
 from conftest import bare_control
 
 
@@ -44,6 +45,25 @@ def test_a_picture_without_a_japanese_version_is_shared(pictures):
     control = bare_control()
     control.client = game_client.JAPAN
     assert control._template(paths.template("Duel", "plain.png"), True)[0, 0] == 20
+
+
+@pytest.mark.parametrize("setting, path, client", [
+    (tasks.PC_AUTO, r"C:\Games\DMMGames\x.exe", game_client.JAPAN),
+    (tasks.PC_AUTO, r"C:\Steam\x.exe", game_client.GLOBAL),
+    (tasks.PC_AUTO, "", game_client.GLOBAL),
+    (tasks.PC_JAPAN, r"C:\Steam\x.exe", game_client.JAPAN),
+    (tasks.PC_GLOBAL, r"C:\DMMGames\x.exe", game_client.GLOBAL),
+])
+def test_a_pc_window_is_told_by_the_setting_then_its_path(setting, path, client):
+    assert tasks.pc_client(setting, path) == client
+
+
+def test_changing_client_reloads_the_pictures(pictures):
+    control = bare_control()
+    path = paths.template("Duel", "ready.png")
+    assert control._template(path, True)[0, 0] == 10
+    control.set_client(game_client.JAPAN)
+    assert control._template(path, True)[0, 0] == 200
 
 
 FRONT = ("  topResumedActivity=ActivityRecord{190 u0 %s/com.netease.onmyoji.Client t45}\n"

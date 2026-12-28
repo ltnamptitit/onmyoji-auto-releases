@@ -10,6 +10,7 @@ import dataclasses
 
 import pytest
 
+import game_client
 import realm_raid
 import tasks
 from auto import session as session_module
@@ -80,6 +81,12 @@ class FakeControl:
 
     def refresh_metrics(self):
         self.refreshed += 1
+
+    def executable(self):
+        return ""
+
+    def set_client(self, client):
+        self.client = client
 
     def full_shot(self):
         return "idle-frame"
@@ -576,12 +583,12 @@ def test_start_refuses_a_window_that_will_not_come_back(monkeypatch):
 
 @pytest.mark.parametrize("task_id", [s.id for s in tasks.TASKS if s.is_available])
 def test_the_japanese_game_starts_only_the_tasks_that_know_it(task_id, monkeypatch):
-    monkeypatch.setattr(FakeControl, "client", "jp")
     spec = tasks.BY_ID[task_id]
     monkeypatch.setitem(tasks.BY_ID, task_id,
                         dataclasses.replace(spec, build=lambda **kw: FakeWorker(**kw)))
     session = GameSession(window(), task_id=task_id)
-    config = tasks.merge_layers(tasks.coerce_app(None), spec.coerce({}))
+    config = tasks.merge_layers(
+        tasks.coerce_app({"pc_client": tasks.PC_JAPAN}), spec.coerce({}))
 
     if spec.on_japanese:
         session.start(config)
@@ -591,6 +598,26 @@ def test_the_japanese_game_starts_only_the_tasks_that_know_it(task_id, monkeypat
         session.start(config)
     assert not FakeWorker.instances
     assert session.status == ERROR
+
+
+@pytest.mark.parametrize("setting, path, client", [
+    (tasks.PC_AUTO, r"D:\DMMGames\Onmyoji\game.exe", game_client.JAPAN),
+    (tasks.PC_AUTO, r"D:\Steam\Onmyoji\game.exe", game_client.GLOBAL),
+    (tasks.PC_GLOBAL, r"D:\DMMGames\Onmyoji\game.exe", game_client.GLOBAL),
+])
+def test_start_picks_the_pc_client(setting, path, client, monkeypatch):
+    monkeypatch.setattr(FakeControl, "executable", lambda self: path)
+    session = GameSession(window())
+    session.start(dict(raid_config(), pc_client=setting))
+    assert FakeWorker.instances[-1].kwargs["control"].client == client
+
+
+def test_the_pc_setting_leaves_an_emulator_alone(monkeypatch):
+    """Its own control has already asked which game is in front."""
+    monkeypatch.setattr(FakeControl, "client", game_client.JAPAN)
+    session = GameSession(dataclasses.replace(window(), serial="127.0.0.1:5555"))
+    session.start(dict(raid_config(), pc_client=tasks.PC_GLOBAL))
+    assert FakeWorker.instances[-1].kwargs["control"].client == game_client.JAPAN
 
 
 def test_start_refuses_a_task_that_has_no_worker():

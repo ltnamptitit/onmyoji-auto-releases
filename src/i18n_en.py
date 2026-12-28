@@ -531,6 +531,14 @@ EN: Dict[str, str] = {
         "The game screen is %dx%d. The tool only works on a landscape screen of 16:9, 16:10 or up to 20:9 (for example 1600x900, 2560x1600, 2688x1216).",
     "Máy không cho tool bấm vào game. Tắt rồi bật lại quyền Trợ năng của Onmyoji Tool.":
         "The phone does not let the tool tap the game. Turn Onmyoji Tool's Accessibility permission off and on again.",
+    "Bản game trên PC":
+        "PC game version",
+    "Tự nhận":
+        "Auto-detect",
+    "Nhật (DMM)":
+        "Japanese (DMM)",
+    "Cửa sổ game PC là bản nào, để tool dùng đúng ảnh nhận diện. Tự nhận dựa vào thư mục cài game; nhận sai thì chọn tay. Giả lập luôn được nhận riêng. Đổi xong thì bấm Bắt đầu lại.":
+        "Which version the PC game window runs, so the tool matches with the right pictures. Auto-detect goes by the folder the game is installed in; if it gets it wrong, choose by hand. Emulators are always detected separately. Press Start again after changing it.",
     "Lời mời truy":
         "Wanted Quest invites",
     "Từ chối":
