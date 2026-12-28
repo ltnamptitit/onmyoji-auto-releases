@@ -26,6 +26,9 @@ class Shot(val width: Int, val height: Int, val pixels: ByteArray)
 class Screen(private val service: AccessibilityService, private val bubble: Bubble) {
     @Volatile var gameInFront = true
     @Volatile var covered = false
+
+    /** The game last seen in front: its package says which server's pictures to use. */
+    @Volatile var gamePackage = ""
     @Volatile private var cancelled = false
     private var lastShot = 0L
     @Volatile private var turn = 0

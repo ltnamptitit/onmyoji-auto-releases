@@ -100,6 +100,7 @@ def _within(value: int, size: int) -> int:
 def start(task_id: str, options: str, screen) -> str:
     """Start a task. Empty when it is running, else why it is not."""
     global _worker, _task_id
+    import game_client
     import tasks
     from mobile_control import MobileControl
 
@@ -117,6 +118,9 @@ def start(task_id: str, options: str, screen) -> str:
             control = MobileControl(screen)
             if not control.client_is_measurable:
                 return tr("Chưa chụp được màn hình. Thử bấm Bắt đầu lại.")
+            if control.client == game_client.JAPAN and not spec.on_japanese:
+                return (tr("Tác vụ “%s” chưa hỗ trợ bản game Nhật")
+                        % tr(spec.name))
             worker = spec.build(1, control, config, _ended("finished"),
                                 _ended("error"))
         except Exception as exc:  # noqa: BLE001 - shown to the player
@@ -126,7 +130,8 @@ def start(task_id: str, options: str, screen) -> str:
             worker.set_notice(lambda text: _state.update(notice=str(text)))
         _worker, _task_id = worker, task_id
         worker.start()
-        logger.info("Started %s with %s", task_id, config)
+        logger.info("Started %s on %s with %s", task_id,
+                    control.client or "global", config)
         return ""
 
 

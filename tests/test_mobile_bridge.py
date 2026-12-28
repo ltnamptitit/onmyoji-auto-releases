@@ -40,6 +40,15 @@ def test_an_english_phone_reads_english_but_keeps_the_same_values(phone):
             assert field["labels"] == field["options"]
 
 
+@pytest.mark.parametrize("spec", tasks.available(), ids=lambda s: s.id)
+def test_the_japanese_game_starts_only_the_tasks_that_know_it(phone, spec):
+    answer = phone["japanese"][spec.id]
+    if spec.on_japanese:
+        assert answer == {"error": "", "client": "jp"}
+    else:
+        assert "bản game Nhật" in answer["error"]
+
+
 def test_only_settings_a_phone_has_are_shared(phone):
     assert [f["key"] for f in phone["described"]["shared"]] == ["wanted_invite"]
 

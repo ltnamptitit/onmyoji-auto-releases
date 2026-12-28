@@ -38,6 +38,7 @@ class ToolService : AccessibilityService(), Panel.Host {
         bubble = Bubble(this, choices, ::onBubbleTap, ::onBubbleHold) { screen.onTouch() }
         panel = Panel(this, choices, this)
         screen = Screen(this, bubble)
+        screen.gamePackage = onlyGameInstalled()
         isOn = true
         dropAnchor()
         bubble.show()
@@ -74,6 +75,18 @@ class ToolService : AccessibilityService(), Panel.Host {
         }
     }
 
+    /**
+     * For a switch turned on with the game already in front, which nothing reports.
+     * Empty when several are installed: which one it is shows when it next comes forward.
+     */
+    private fun onlyGameInstalled(): String {
+        val launchable = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(launchable, 0)
+            .map { it.activityInfo.packageName }
+            .filter { it.startsWith(GAME_PACKAGE) }
+            .distinct().singleOrNull().orEmpty()
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -98,6 +111,7 @@ class ToolService : AccessibilityService(), Panel.Host {
         if (window.startsWith("android.")) return screen.holdOff(SYSTEM_HOLD_MS)
         val game = owner.startsWith(GAME_PACKAGE) || window == "$CODE.FakeGameActivity"
         screen.gameInFront = game
+        if (owner.startsWith(GAME_PACKAGE)) screen.gamePackage = owner
         if (game || owner == packageName) {
             bubble.show()
         } else {

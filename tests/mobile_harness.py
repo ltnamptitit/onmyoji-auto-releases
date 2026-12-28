@@ -36,9 +36,13 @@ class Shot:
 class Screen:
     """A phone showing one picture, remembering where it was touched."""
 
-    def __init__(self, picture):
+    def __init__(self, picture, package="com.netease.onmyoji.gb"):
         self.picture = picture
+        self.package = package
         self.taps = []
+
+    def getGamePackage(self):
+        return self.package
 
     def capture(self):
         if self.picture is None:
@@ -164,6 +168,18 @@ def pace(mobile_control):
         mobile_control.time = real
 
 
+def japanese(tasks):
+    """What Start answers for every task with the Japanese game in front."""
+    answers = {}
+    for spec in tasks.available():
+        screen = Screen(fixture("map.png"), "com.netease.onmyoji.na")
+        error = mobile_bridge.start(spec.id, "{}", screen)
+        client = "" if error else mobile_bridge._worker._control.client
+        mobile_bridge.stop()
+        answers[spec.id] = {"error": error, "client": client}
+    return answers
+
+
 def main():
     home = tempfile.mkdtemp()
     mobile_bridge.setup(home)
@@ -210,6 +226,8 @@ def main():
     stopped = json.loads(mobile_bridge.status())
     again = mobile_bridge.start("area_boss", "{}", screen)
     mobile_bridge.stop()
+    import tasks
+    on_japanese = japanese(tasks)
     described = json.loads(mobile_bridge.describe())
     import i18n
     i18n.set_language(i18n.ENGLISH)
@@ -221,7 +239,7 @@ def main():
         "found": found, "wide": wide, "dark": dark, "tall": tall, "phone20": phone20,
         "square": square, "black": black, "started": started,
         "twice": twice, "ultra": ultra, "running": running,
-        "stopped": stopped, "again": again,
+        "stopped": stopped, "again": again, "japanese": on_japanese,
         "point": mobile_bridge.reference_point(800, 450, 1600, 900),
         "point_in_bars": mobile_bridge.reference_point(1000, 450, 2000, 900),
         "log": (Path(home) / "logs" / "onmyoji_auto.log").is_file(),

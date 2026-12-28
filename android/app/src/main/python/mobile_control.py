@@ -121,6 +121,10 @@ class Phone:
         self._seen: Optional[Tuple[int, int]] = None
         self._looked_at = self._pressed_at = time.monotonic()
 
+    def game_package(self, _serial: str) -> str:
+        """Which game is in front, as the accessibility service heard it."""
+        return str(self._screen.getGamePackage())
+
     def _pace(self) -> None:
         """Waits before a look, when nothing has been pressed for a while."""
         now = time.monotonic()
