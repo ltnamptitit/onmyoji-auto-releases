@@ -419,7 +419,8 @@ GUILD_ATTEMPTS_REGION: Region = middle(centre(((232, 492), (288, 522))))
 # Cancel on "Sure you want to leave the battle?".
 RAID_LEAVE_CANCEL: Point = centre((470, 376))
 
-# The two presses that throw a fight away: the back arrow, then Confirm. Only
+# Where to look for the back arrow of a fight, and Confirm on the question it
+# brings up: the two presses that throw a fight away. Only
 # "Giữ độ khó" may use them, and only on a fight it opened to lose — see
 # RealmRaidWorker._handle_throw. They are no way off an unrecognised screen: an
 # arrow used for that was withdrawn once already, because a raid battle matches
@@ -430,7 +431,9 @@ LINEUP_LOCK_REGION: Region = middle(centre(((700, 490), (762, 562))))
 # From the middle of a card's lost mark to where section.png would match the same
 # card. Measured on a 2400x1080 board: 15 to 17 across, 12 up, at 1.706 scale.
 LOST_MARK_TO_CARD: Point = (9, -7)
-RAID_THROW_BACK: Point = left((45, 32))
+# The arrow is looked for, never pressed blind: a phone that keeps clear of its
+# camera moves the row inwards (x=100 on a 2400x1080 one, 33 on another).
+RAID_THROW_BACK_REGION: Region = left(((0, 0), (230, 72)))
 RAID_THROW_CONFIRM: Point = centre((652, 376))
 # Where a card's Attack button sits relative to the card itself.
 #

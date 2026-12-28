@@ -76,6 +76,12 @@ TPL_NO_PASSES = template("RealmRaid", "noPasses.png")
 # Open, they stop on the deployment screen. Measured 0.96 on a Japanese and a
 # global board against 0.64 for the open one.
 TPL_LINEUP_LOCKED = template("RealmRaid", "lineupLocked.png")
+# The back arrow of the deployment screen and of a fight. The button's skin
+# changes with the player's battle theme but the arrow does not: 0.91 or better
+# on three themes at the sizes below, 0.61 at most where there is none.
+TPL_BATTLE_BACK = template("RealmRaid", "battleBack.png")
+BATTLE_BACK_SCALES = (0.8, 0.9, 1.0)
+BATTLE_BACK_ACCURACY = 0.78
 TPL_IN_BATTLE = template("RealmRaid", "battle.png")
 # The face of an OK button only, ends and top rule cut off: the Refresh
 # confirmation draws its OK with a diamond at each end, and the whole plain
@@ -280,16 +286,14 @@ DEFEAT_DEBOUNCE_SECONDS = 8.0
 REFUSAL_AMNESTY_SECONDS = 60.0
 AMNESTY_POLL_SECONDS = 1.0
 # Losing on purpose, to keep the board at its level ("Giữ độ khó"). The back
-# arrow is pressed this far apart until the game asks whether to leave: early
-# presses land on the loading screen and do nothing.
+# arrow is pressed this far apart until the game asks whether to leave.
 THROW_PRESS_GAP_SECONDS = 1.5
-# Presses without that question before the deployment screen, if that is what is
-# up, is played past with Ready, and before the fight is left to run.
-THROW_PRESSES_BEFORE_READY = 4
-THROW_PRESS_LIMIT = 12
-# Fights in a row that could not be left before the run ends. Carrying on would
-# win the board the player asked not to win.
-THROW_FAILURE_LIMIT = 2
+# How often the arrow is looked for while the fight loads, and how many looks
+# without it, or presses that brought up no question, end the run. Ready is never
+# pressed instead: that starts the very fight that was meant to be lost.
+THROW_LOOK_SECONDS = 0.5
+THROW_LOOK_LIMIT = 50
+THROW_PRESS_LIMIT = 6
 LINEUP_LOCK_ACCURACY = 0.8
 # Presses of the padlock that did not change it before it is left alone. Not
 # worth stopping for: fights are left, and Ready pressed, either way.
@@ -358,7 +362,7 @@ class RealmRaidWorker(TaskWorker):
         # Why the run ended by itself, when it was not the tickets.
         self._finish_message = ""
         self._leave_cancel = self._geometry.point(geometry.RAID_LEAVE_CANCEL)
-        self._throw_back = self._geometry.point(geometry.RAID_THROW_BACK)
+        self._throw_back_region = self._geometry.region(geometry.RAID_THROW_BACK_REGION)
         self._throw_confirm = self._geometry.point(geometry.RAID_THROW_CONFIRM)
         # Whether the card about to be attacked is one to lose, and whether the
         # fight now on screen is.
@@ -366,7 +370,7 @@ class RealmRaidWorker(TaskWorker):
         self._throwing = False
         self._throw_confirmed = False
         self._throw_presses = 0
-        self._throw_failures = 0
+        self._throw_looks = 0
         self._lock_point = self._geometry.point(geometry.LINEUP_LOCK_POINT)
         self._lock_region = self._geometry.region(geometry.LINEUP_LOCK_REGION)
         self._lock_presses = 0
@@ -1065,15 +1069,16 @@ class RealmRaidWorker(TaskWorker):
                         "%d wanted)", self._thrown, self._throw_losses)
             self._throwing = True
             self._throw_confirmed = False
-            self._throw_presses = 0
+            self._throw_presses = self._throw_looks = 0
         self._throw_next = False
         return started
 
     def _handle_throw(self) -> bool:
         """Leave the fight that was opened to be lost.
 
-        Back arrow until the game asks, then Confirm. Ends by itself the moment
-        any other screen shows, so neither press can land on one.
+        Back arrow until the game asks, then Confirm. The arrow is pressed only
+        where it is seen, and this ends by itself the moment any other screen
+        shows, so neither press can land on one.
         """
         if not self._throwing:
             return False
@@ -1096,31 +1101,32 @@ class RealmRaidWorker(TaskWorker):
                 self._note_throw()
             self._throwing = False
             return False
-        if self._throw_presses >= THROW_PRESS_LIMIT:
+        if (self._throw_presses >= THROW_PRESS_LIMIT
+                or self._throw_looks >= THROW_LOOK_LIMIT):
             self._throwing = False
-            self._throw_failures += 1
-            logger.warning("Could not leave the battle after %d presses (%d in a "
-                           "row); letting it run", self._throw_presses,
-                           self._throw_failures)
-            if self._throw_failures >= THROW_FAILURE_LIMIT:
-                self._finish_message = tr(
-                    "Không thoát được trận để giữ độ khó — đã dừng để khỏi "
-                    "thắng cả bảng.")
-                self._finish_now = True
+            logger.warning("Could not leave the battle: %d presses, %d looks "
+                           "without a back arrow. Stopping.",
+                           self._throw_presses, self._throw_looks)
+            self._finish_message = tr(
+                "Không thoát được trận để giữ độ khó — đã dừng để khỏi "
+                "thắng cả bảng.")
+            self._finish_now = True
             return True
-        if (self._throw_presses == THROW_PRESSES_BEFORE_READY
-                and self._handle_ready_prompt()):
-            # The arrow does not leave from here. Start the fight, then leave.
-            self._throw_presses += 1
+        arrow = self._find(TPL_BATTLE_BACK, BATTLE_BACK_ACCURACY,
+                           region=self._throw_back_region,
+                           scales=BATTLE_BACK_SCALES)
+        if arrow is None:
+            self._throw_looks += 1      # still loading
+            self._sleep(THROW_LOOK_SECONDS)
             return True
-        if self._control.click(self._throw_back):
+        if self._control.click(arrow):
             self._throw_presses += 1
+            logger.info("Back arrow at %s pressed (%d)", arrow, self._throw_presses)
         self._sleep(THROW_PRESS_GAP_SECONDS)
         return True
 
     def _note_throw(self) -> None:
         """One more fight left on purpose."""
-        self._throw_failures = 0
         self._thrown += 1
         self._won_since_throw = False
         self._loss_expected = True

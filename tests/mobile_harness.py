@@ -62,6 +62,27 @@ def fixture(name, width=1600, height=900, folder="area_boss"):
     return cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
 
 
+def turning(mobile_control, picture, upright_looks):
+    """A run started while the phone was still upright, for so many looks."""
+    mobile_control.UPRIGHT_LOOK_SECONDS = 0
+    screen = Screen(picture)
+    looks = iter([picture.transpose(1, 0, 2)] * upright_looks)
+    take = screen.capture
+
+    def capture():
+        now = next(looks, None)
+        if now is None:
+            return take()
+        return Screen(np.ascontiguousarray(now)).capture()
+
+    screen.capture = capture
+    try:
+        control = mobile_control.MobileControl(screen)
+    except Exception as exc:  # noqa: BLE001
+        return type(exc).__name__
+    return [control.client_width, control.client_height]
+
+
 def passing_bars(mobile_control, barred, picture):
     """A run started while a scene was loading between black bars."""
     mobile_control.BAR_LOOK_SECONDS = 0
@@ -90,6 +111,8 @@ def tall_screen(mobile_control, area_boss, geometry, picture):
         "box": mobile_control.game_box(picture),
         "barred": mobile_control.game_box(barred), "bar": top,
         "passing": passing_bars(mobile_control, barred, picture),
+        "turning": turning(mobile_control, picture, 3),
+        "never_turned": turning(mobile_control, picture, 99),
         "filter": control.find(area_boss.TPL_FILTER, threshold=0.8,
                                region=layout.region(area_boss.FILTER_REGION)),
         "picked": layout.picked(tuple(int(v) for v in kept.split(",")))}

@@ -29,6 +29,10 @@ BAR_BRIGHTNESS = 10
 # on a screen the game could fill.
 BAR_LOOKS = 4
 BAR_LOOK_SECONDS = 0.8
+# The same for a screen still upright. The game is only ever drawn lying down, so
+# this is a phone part way through turning, not one the game cannot run on.
+UPRIGHT_LOOKS = 20
+UPRIGHT_LOOK_SECONDS = 0.5
 
 # With nothing pressed for this long a fight is being watched, not played, and
 # every look costs the game frames. So look less often until the next press.
@@ -134,7 +138,7 @@ class Phone:
 
     def screencap(self, _serial: str) -> np.ndarray:
         self._pace()
-        frame = self._capture()
+        frame = self._once_turned(self._capture())
         height, width = frame.shape[:2]
         if self._seen != (width, height):
             frame = self._past_passing_bars(frame)
@@ -155,6 +159,18 @@ class Phone:
         width, height = int(shot.getWidth()), int(shot.getHeight())
         pixels = np.frombuffer(bytes(shot.getPixels()), np.uint8)
         return cv2.cvtColor(pixels.reshape(height, width, 4), cv2.COLOR_RGBA2BGR)
+
+    def _once_turned(self, frame: np.ndarray) -> np.ndarray:
+        """The frame, or a later one if the phone was still upright."""
+        for _ in range(UPRIGHT_LOOKS):
+            height, width = frame.shape[:2]
+            if width >= height:
+                break
+            logger.info("Screen is upright (%dx%d), waiting for it to turn",
+                        width, height)
+            time.sleep(UPRIGHT_LOOK_SECONDS)
+            frame = self._capture()
+        return frame
 
     def _past_passing_bars(self, frame: np.ndarray) -> np.ndarray:
         """The frame, or a later one if its black bars were only a transition.

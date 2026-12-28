@@ -58,9 +58,10 @@ tên góc trái trên rồi Confirm, chỉ `_handle_throw` được bấm và ch
 thua. Trước đó bot mở khoá đội hình (ổ khoá cạnh "Line-up") để trận dừng ở màn xếp đội:
 thoát từ đó đã tính là thua, không có trận nào kịp chạy. Đủ số thua thì khoá lại. Ổ khoá
 đóng nhận bằng `lineupLocked.png` (0,96; ổ mở 0,64), bấm 3 lần không đổi thì để yên và
-vẫn chạy tiếp. Hộp thoại rời trận ở mọi lúc khác vẫn là Cancel. Hai trận liền không thoát được thì
-dừng. **Chưa thử trong game thật**: chưa biết mũi tên ở màn chuẩn bị có mở hộp thoại
-không, nên sau 4 lần bấm mà vẫn ở màn đó thì bot bấm Sẵn sàng rồi thoát trong trận.
+vẫn chạy tiếp. Hộp thoại rời trận ở mọi lúc khác vẫn là Cancel. Mũi tên tìm bằng ảnh (`battleBack.png`), không
+bấm theo toạ độ: máy chừa lề cho camera đẩy hàng nút vào trong (x=100 thay vì 33), và bản
+3.50.3 bấm trượt vì vậy. Đang cố thua thì không bao giờ bấm Sẵn sàng; không thoát được thì
+dừng ngay.
 
 Thẻ đã đóng dấu **KO** không khớp mẫu thẻ địch nên bị bỏ qua ngay, không tốn lần
 bấm nào.

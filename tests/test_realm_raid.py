@@ -10,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -191,6 +192,7 @@ def stub_control(monkeypatch):
         ("AMNESTY_POLL_SECONDS", 0.01),
         ("GUILD_SWITCH_SETTLE_SECONDS", 0.01),
         ("THROW_PRESS_GAP_SECONDS", 0.0),
+        ("THROW_LOOK_SECONDS", 0.0),
     ):
         monkeypatch.setattr(realm_raid, name, value)
 
@@ -1889,6 +1891,9 @@ def test_the_builder_passes_both_switches():
 CARDS = [(x, y) for y in (141, 259, 377) for x in (380, 672, 964)]
 
 
+ARROW_AT = (100, 29)
+
+
 class RaidGame:
     """A game that plays along: a board, fights, and the way out of them."""
 
@@ -1925,6 +1930,9 @@ class RaidGame:
                 c.matches[realm_raid.TPL_LINEUP_LOCKED] = geometry.LINEUP_LOCK_POINT
         elif screen == "ready":
             c.matches[realm_raid.TPL_READY_TAP] = (560, 616)
+            c.matches[realm_raid.TPL_BATTLE_BACK] = ARROW_AT
+        elif screen == "fight":
+            c.matches[realm_raid.TPL_BATTLE_BACK] = ARROW_AT
         elif screen == "ask":
             c.matches[realm_raid.TPL_LEAVE_BATTLE] = (560, 281)
         elif screen == "failed":
@@ -1951,7 +1959,7 @@ class RaidGame:
             self.show("board")
         elif self.screen == "ready" and point == w._ready_button:
             self.show("fight")
-        elif (self.screen in ("ready", "fight") and point == w._throw_back
+        elif (self.screen in ("ready", "fight") and point == ARROW_AT
                 and self.leaves):
             self.left_from.append(self.screen)
             if self.asks:
@@ -2089,7 +2097,36 @@ def test_a_fight_that_cannot_be_left_ends_the_run(stub_control):
     game = RaidGame(worker, leaves=False)
     game.play(lambda g: False)
     assert "giữ độ khó" in worker._finish_message
-    assert game.log.count("won") < realm_raid.BOARD_CARDS
+    assert not game.log, "a fight meant to be lost was played"
+    assert worker._ready_button not in worker._control.clicks
+
+
+def test_nothing_is_pressed_while_no_arrow_is_seen(stub_control):
+    worker = stub_control(throw_losses=5)
+    worker._throwing = True
+    for _ in range(realm_raid.THROW_LOOK_LIMIT):
+        worker._step()
+    assert not worker._control.clicks
+    worker._step()
+    assert worker._finish_now
+
+
+@pytest.mark.parametrize("name, client, at", [
+    ("wide/battle_inset_jp.png", (2400, 1080), (170, 50)),
+    ("wide/ready.jpg", (1399, 633), (33, 29)),
+    ("tall/ready.jpg", (1122, 701), (32, 30)),
+])
+def test_the_back_arrow_is_found_wherever_the_phone_puts_it(name, client, at):
+    control = bare_control(client=client)
+    frame = read_image(str(Path(__file__).parent / "fixtures" / name))
+    control._grab = lambda gray, *_a, **_k: (
+        cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if gray else frame)
+    worker = RealmRaidWorker(hwnd=1, control=control, throw_losses=5)
+    found = worker._find(realm_raid.TPL_BATTLE_BACK, realm_raid.BATTLE_BACK_ACCURACY,
+                         region=worker._throw_back_region,
+                         scales=realm_raid.BATTLE_BACK_SCALES)
+    assert found is not None
+    assert max(abs(a - b) for a, b in zip(found, at)) <= 6
 
 
 def test_nothing_is_thrown_with_the_option_off(stub_control):
@@ -2097,7 +2134,7 @@ def test_nothing_is_thrown_with_the_option_off(stub_control):
     game = RaidGame(worker)
     game.play(lambda g: g.log.count("won") == 9)
     assert "lost" not in game.log
-    assert worker._throw_back not in worker._control.clicks
+    assert ARROW_AT not in worker._control.clicks
 
 
 def test_the_guild_board_is_never_thrown(stub_control):

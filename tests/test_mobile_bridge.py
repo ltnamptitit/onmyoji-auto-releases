@@ -116,6 +116,14 @@ def test_bars_seen_while_a_scene_loads_are_not_kept_for_the_run(phone):
     assert phone["tall"]["passing"] == [1600, 2560]
 
 
+def test_a_phone_still_turning_is_waited_for(phone):
+    assert phone["tall"]["turning"] == [2560, 1600]
+
+
+def test_a_screen_that_stays_upright_is_still_refused(phone):
+    assert phone["tall"]["never_turned"] == "WrongShape"
+
+
 def test_a_point_picked_on_a_tablet_is_pressed_where_it_was_picked(phone):
     x, y = phone["tall"]["picked"]
     assert abs(x - 2000) <= 2 and abs(y - 1500) <= 2
