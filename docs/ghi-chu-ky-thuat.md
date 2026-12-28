@@ -243,6 +243,12 @@ Tỉ lệ cao hơn 16:10 (4:3) và dài hơn 2688x1216 chưa đo nên APK từ c
 Tác vụ chưa có ảnh Nhật thì để `on_japanese=False` và Start từ chối. Bản APK
 nhận theo tên gói của game mà dịch vụ Trợ năng thấy ở trước (`Screen.gamePackage`).
 
+Bản Đài là gói `com.onmyoji.hmt2`, không có chữ `netease`: trước 3.50.3 tool không coi đó
+là game nên nút nổi không hiện. Danh sách gói nằm ở hai nơi phải giống nhau:
+`game_client.PACKAGE_PREFIXES` và `ToolService.GAME_PACKAGES`. Chưa có ảnh mẫu Đài nào:
+tìm trong `screenshots/tw/`, thiếu thì mượn ảnh Nhật rồi mới tới ảnh chung. **Chưa đo
+trên game Đài thật**, ảnh có chữ nào không khớp thì cắt ảnh mới vào `screenshots/tw/`.
+
 Cửa sổ game trên PC không có tên gói để hỏi, nên theo mục "Bản game trên PC" trong Cài
 đặt. "Tự nhận" chỉ là đoán: đường dẫn file .exe có chữ `dmm` thì là bản Nhật. Đường dẫn
 thật được ghi vào log ở mỗi lần Start (`PC game client: ...`). **Chưa thử trên game DMM

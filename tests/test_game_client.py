@@ -1,4 +1,8 @@
 """The Japanese client is told apart, and gets its own pictures."""
+import re
+from pathlib import Path
+
+import cv2
 import numpy as np
 import pytest
 
@@ -13,8 +17,6 @@ from conftest import bare_control
 @pytest.fixture
 def pictures(tmp_path, monkeypatch):
     """A screenshots folder where only ready.png has a Japanese version."""
-    import cv2
-
     monkeypatch.setattr(paths, "SCREENSHOT_DIR", tmp_path)
     for name, value in (("Duel/ready.png", 10), ("Duel/plain.png", 20),
                         ("jp/Duel/ready.png", 200)):
@@ -134,3 +136,40 @@ def test_a_question_that_fails_at_start_keeps_what_was_known():
 def test_what_is_installed_is_still_asked_when_the_front_app_is_not_told():
     fake = FakeAdb(None, ["com.netease.onmyoji.na"])
     assert adb_control.AdbControl("s", -1, fake).client == game_client.JAPAN
+
+
+# ── the Taiwanese client ────────────────────────────────────────────────────
+
+TAIWAN_PACKAGE = "com.onmyoji.hmt2"
+
+
+def test_the_taiwanese_package_is_a_client_of_its_own():
+    assert game_client.of_package(TAIWAN_PACKAGE) == game_client.TAIWAN
+
+
+def test_the_taiwanese_game_is_seen_on_an_emulator():
+    assert FakeAdb(TAIWAN_PACKAGE).game_package("x") == TAIWAN_PACKAGE
+    assert FakeAdb(None, [TAIWAN_PACKAGE]).game_package("x") == TAIWAN_PACKAGE
+
+
+def test_the_taiwanese_client_borrows_japanese_pictures_until_it_has_its_own(pictures):
+    path = paths.template("Duel", "ready.png")
+    control = bare_control()
+    control.set_client(game_client.TAIWAN)
+    assert control._template(path, True)[0, 0] == 200
+    assert control._template(paths.template("Duel", "plain.png"), True)[0, 0] == 20
+
+    own = pictures / "tw" / "Duel" / "ready.png"
+    own.parent.mkdir(parents=True)
+    cv2.imwrite(str(own), np.full((4, 4), 90, np.uint8))
+    fresh = bare_control()
+    fresh.set_client(game_client.TAIWAN)
+    assert fresh._template(path, True)[0, 0] == 90
+
+
+def test_the_phone_knows_the_same_packages():
+    root = Path(__file__).resolve().parent.parent
+    service = (root / "android/app/src/main/java/io/github/long173/onmyojitool"
+               / "ToolService.kt").read_text(encoding="utf-8")
+    listed = re.search(r"GAME_PACKAGES = listOf\((.*?)\)", service).group(1)
+    assert tuple(re.findall(r'"([^"]+)"', listed)) == game_client.PACKAGE_PREFIXES

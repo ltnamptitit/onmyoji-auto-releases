@@ -83,7 +83,7 @@ class ToolService : AccessibilityService(), Panel.Host {
         val launchable = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return packageManager.queryIntentActivities(launchable, 0)
             .map { it.activityInfo.packageName }
-            .filter { it.startsWith(GAME_PACKAGE) }
+            .filter { isGame(it) }
             .distinct().singleOrNull().orEmpty()
     }
 
@@ -109,9 +109,9 @@ class ToolService : AccessibilityService(), Panel.Host {
         // a keyboard, a chat head. An app coming forward reports its activity's own
         // class; these report the framework's. The game is still there, so only wait.
         if (window.startsWith("android.")) return screen.holdOff(SYSTEM_HOLD_MS)
-        val game = owner.startsWith(GAME_PACKAGE) || window == "$CODE.FakeGameActivity"
+        val game = isGame(owner) || window == "$CODE.FakeGameActivity"
         screen.gameInFront = game
-        if (owner.startsWith(GAME_PACKAGE)) screen.gamePackage = owner
+        if (isGame(owner)) screen.gamePackage = owner
         if (game || owner == packageName) {
             bubble.show()
         } else {
@@ -244,7 +244,11 @@ class ToolService : AccessibilityService(), Panel.Host {
         /** Whether the switch is on. The setup screen shows it. */
         var isOn = false
             private set
-        const val GAME_PACKAGE = "com.netease.onmyoji"
+        /** How the game's packages start; the Taiwanese one is com.onmyoji.hmt2.
+         *  The same list as game_client.PACKAGE_PREFIXES. */
+        private val GAME_PACKAGES = listOf("com.netease.onmyoji", "com.onmyoji.hmt")
+
+        fun isGame(name: String) = GAME_PACKAGES.any(name::startsWith)
         private const val CODE = "io.github.long173.onmyojitool"
         private const val TICK_MS = 1000L
         private const val CLEAR_MS = 350L

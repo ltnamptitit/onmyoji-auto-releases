@@ -113,7 +113,7 @@ class MainActivity : Activity() {
         val launchers = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return packageManager.queryIntentActivities(launchers, 0)
             .map { it.activityInfo.packageName }
-            .firstOrNull { it.startsWith(ToolService.GAME_PACKAGE) }
+            .firstOrNull { ToolService.isGame(it) }
             ?.let(packageManager::getLaunchIntentForPackage)
     }
 

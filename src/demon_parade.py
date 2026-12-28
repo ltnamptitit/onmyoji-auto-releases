@@ -1372,10 +1372,10 @@ class DemonParadeWorker(TaskWorker):
         loop's job is to keep playing. A round whose scroll cannot be read is
         still a round played.
         """
-        if self._control.client == game_client.JAPAN:
+        if self._control.client != game_client.GLOBAL:
             # That scroll writes the names downwards beside smaller cards, so
             # every box here falls on empty paper and it read as "no shards".
-            logger.info("Round %d: shards are not counted on the Japanese server",
+            logger.info("Round %d: shards are not counted on this server",
                         self._completed + 1)
             return
         try:

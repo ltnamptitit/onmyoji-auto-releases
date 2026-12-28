@@ -201,7 +201,7 @@ class TicketReader:
             return UNREADABLE
 
         numerator = glyphs[:-3]
-        if (self._client == game_client.JAPAN and len(numerator) == 1
+        if (self._client != game_client.GLOBAL and len(numerator) == 1
                 and runs[0][0] == 0):
             # The Japanese client's larger digits reach the ticket icon, so a
             # tens digit joins the icon's run and was dropped with it above.

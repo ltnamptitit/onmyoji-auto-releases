@@ -4,7 +4,9 @@ The Japanese client is the same game drawn the same way, with other lettering
 on it. Pictures without words match on both; a button with words on it does
 not. So a template is looked up in ``screenshots/jp`` first when the client is
 the Japanese one, and falls back to the shared picture when there is no
-Japanese version of it.
+Japanese version of it. The Taiwanese client has no pictures of its own yet: it
+looks in ``screenshots/tw``, then borrows the Japanese ones, whose words are
+written in much the same characters. Which of those match is not measured.
 
 Tasks keep naming the shared path (``template("Duel", "ready.png")``) and never
 ask which client they are on: :class:`game_control.GameControl` swaps the file
@@ -18,14 +20,22 @@ import paths
 
 GLOBAL = ""
 JAPAN = "jp"
+TAIWAN = "tw"
 
-# The Android packages. Every other one (com.netease.onmyoji.gb) is treated as
-# the global client, which is all the app knew before.
+# How every Android package of the game starts. The Taiwanese one is
+# com.onmyoji.hmt2, with no "netease" in it. ToolService.kt holds the same list.
+PACKAGE_PREFIXES = ("com.netease.onmyoji", "com.onmyoji.hmt")
 JAPAN_PACKAGE = "com.netease.onmyoji.na"
+TAIWAN_PREFIX = "com.onmyoji.hmt"
+
+# Where a client's pictures are looked for, first to last, before the shared one.
+_FOLDERS = {JAPAN: (JAPAN,), TAIWAN: (TAIWAN, JAPAN)}
 
 
 def of_package(package: str) -> str:
-    """The client an Android package is."""
+    """The client an Android package is; any not named here is the global one."""
+    if package.startswith(TAIWAN_PREFIX):
+        return TAIWAN
     return JAPAN if package == JAPAN_PACKAGE else GLOBAL
 
 
@@ -46,8 +56,9 @@ def localised(template_path: str, client: str) -> str:
 
     Works for a folder of pictures as well as for one picture.
     """
-    if client == GLOBAL:
-        return template_path
-    relative = os.path.relpath(template_path, paths.SCREENSHOT_DIR)
-    own = os.path.join(str(paths.SCREENSHOT_DIR), client, relative)
-    return own if os.path.exists(own) else template_path
+    for folder in _FOLDERS.get(client, ()):
+        relative = os.path.relpath(template_path, paths.SCREENSHOT_DIR)
+        own = os.path.join(str(paths.SCREENSHOT_DIR), folder, relative)
+        if os.path.exists(own):
+            return own
+    return template_path

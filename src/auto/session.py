@@ -266,9 +266,9 @@ class GameSession:
             control.set_client(tasks.pc_client(config.get("pc_client"), path))
             logger.info("PC game client: %s (program %r)",
                         control.client or "global", path)
-        if control.client == game_client.JAPAN and not spec.on_japanese:
+        if control.client != game_client.GLOBAL and not spec.on_japanese:
             self.status = ERROR
-            self.message = (tr("Tác vụ “%s” chưa hỗ trợ bản game Nhật")
+            self.message = (tr("Tác vụ “%s” chưa hỗ trợ bản game Nhật và Đài")
                             % tr(spec.name))
             raise RuntimeError(self.message)
         # Still the fallback, for a window that would not come back. Starting

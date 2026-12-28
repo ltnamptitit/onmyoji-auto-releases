@@ -161,7 +161,7 @@ class ScoreReader:
     def __init__(self, examples: Optional[Dict[str, List[np.ndarray]]] = None,
                  client: str = game_client.GLOBAL) -> None:
         raw = examples if examples is not None else load_examples(client)
-        self._lit = LIT_JAPAN if client == game_client.JAPAN else LIT
+        self._lit = LIT_JAPAN if client != game_client.GLOBAL else LIT
         # (width, normalised pixels) per example; normalised once, here.
         self._examples = {
             character: [(image.shape[1], normalise(image, self._lit))

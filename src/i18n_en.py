@@ -47,8 +47,8 @@ EN: Dict[str, str] = {
         "No task is assigned to this window",
     "Tác vụ “%s” chưa được cài đặt":
         "The task “%s” is not implemented yet",
-    "Tác vụ “%s” chưa hỗ trợ bản game Nhật":
-        "The task “%s” does not support the Japanese game yet",
+    "Tác vụ “%s” chưa hỗ trợ bản game Nhật và Đài":
+        "The task “%s” does not support the Japanese and Taiwanese games yet",
     " · thu nhỏ":
         " · minimised",
     "Đã bắt đủ %d con %s.":

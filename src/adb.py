@@ -37,6 +37,8 @@ from typing import Callable, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+import game_client
+
 logger = logging.getLogger(__name__)
 
 HOST = "127.0.0.1"
@@ -56,11 +58,10 @@ SCREENCAP_TIMEOUT_SECONDS = 5.0
 # A window scan runs on the UI thread, so everything it asks adb is kept short.
 SCAN_TIMEOUT_SECONDS = 3.0
 
-# The game's Android packages: the global build is com.netease.onmyoji.gb.
-GAME_PACKAGE_PREFIX = "com.netease.onmyoji"
-# One of them in a line of dumpsys. The activity after the slash carries the
+# One of the game's packages in a line of dumpsys. The activity after the slash carries the
 # same prefix, so the package has to be followed by that slash.
-GAME_PACKAGE = re.compile(r"com\.netease\.onmyoji[\w.]*(?=/)")
+GAME_PACKAGE = re.compile(r"(?:%s)[\w.]*(?=/)" % "|".join(
+    re.escape(prefix) for prefix in game_client.PACKAGE_PREFIXES))
 
 # Read to tell one emulator answering on several ports from several emulators.
 BOOT_ID_COMMAND = "cat /proc/sys/kernel/random/boot_id"
@@ -366,7 +367,7 @@ class Adb:
             return found.group(0)
         try:
             return next((name for name in self.packages(serial)
-                         if name.startswith(GAME_PACKAGE_PREFIX)), "")
+                         if name.startswith(game_client.PACKAGE_PREFIXES)), "")
         except AdbError:
             logger.warning("%s would not say which game it runs", serial,
                            exc_info=True)
@@ -447,7 +448,7 @@ class Adb:
                 logger.debug("Skipping %s", serial, exc_info=True)
                 continue
             package = next((name for name in installed
-                            if name.startswith(GAME_PACKAGE_PREFIX)), "")
+                            if name.startswith(game_client.PACKAGE_PREFIXES)), "")
             if not package:
                 continue
             width, height = self.screen_size(serial)

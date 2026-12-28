@@ -118,8 +118,8 @@ def start(task_id: str, options: str, screen) -> str:
             control = MobileControl(screen)
             if not control.client_is_measurable:
                 return tr("Chưa chụp được màn hình. Thử bấm Bắt đầu lại.")
-            if control.client == game_client.JAPAN and not spec.on_japanese:
-                return (tr("Tác vụ “%s” chưa hỗ trợ bản game Nhật")
+            if control.client != game_client.GLOBAL and not spec.on_japanese:
+                return (tr("Tác vụ “%s” chưa hỗ trợ bản game Nhật và Đài")
                         % tr(spec.name))
             worker = spec.build(1, control, config, _ended("finished"),
                                 _ended("error"))
