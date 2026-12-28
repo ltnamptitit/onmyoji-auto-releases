@@ -363,6 +363,7 @@ class RealmRaidWorker(TaskWorker):
         self._finish_message = ""
         self._leave_cancel = self._geometry.point(geometry.RAID_LEAVE_CANCEL)
         self._throw_back_region = self._geometry.region(geometry.RAID_THROW_BACK_REGION)
+        self._leave_buttons = self._geometry.region(geometry.RAID_LEAVE_BUTTONS_REGION)
         self._throw_confirm = self._geometry.point(geometry.RAID_THROW_CONFIRM)
         # Whether the card about to be attacked is one to lose, and whether the
         # fight now on screen is.
@@ -1082,8 +1083,9 @@ class RealmRaidWorker(TaskWorker):
         """
         if not self._throwing:
             return False
-        if self._find(TPL_LEAVE_BATTLE) is not None:
-            if self._control.click(self._throw_confirm) and not self._throw_confirmed:
+        confirm = self._leave_question()
+        if confirm is not None:
+            if self._control.click(confirm) and not self._throw_confirmed:
                 self._throw_confirmed = True
                 self._note_throw()
             self._sleep(POPUP_SETTLE_SECONDS)
@@ -1124,6 +1126,22 @@ class RealmRaidWorker(TaskWorker):
             logger.info("Back arrow at %s pressed (%d)", arrow, self._throw_presses)
         self._sleep(THROW_PRESS_GAP_SECONDS)
         return True
+
+    def _leave_question(self) -> Optional[Point]:
+        """Confirm on "Sure you want to leave the battle?", or None.
+
+        By its two buttons first, which are the same on every server; the words
+        are not, and there is no picture of the Taiwanese ones. Only asked once
+        the arrow has been pressed, so no other question can be the one showing.
+        """
+        if self._throw_presses:
+            (left, top), _ = self._leave_buttons
+            found = confirm_beside_cancel(
+                self._control.part_shot(self._leave_buttons), self._geometry.scale[1])
+            if found is not None:
+                return (int(left + found[0]), int(top + found[1]))
+        return (self._throw_confirm
+                if self._find(TPL_LEAVE_BATTLE) is not None else None)
 
     def _note_throw(self) -> None:
         """One more fight left on purpose."""
@@ -1798,6 +1816,44 @@ class RealmRaidWorker(TaskWorker):
             ATTACK_HANDOVER_SECONDS,
         )
         return False
+
+
+# The two plates of a yes/no question, as OpenCV hue-saturation-value: Cancel
+# reads (5, 164, 223) and Confirm (17, 156, 243).
+CANCEL_COLOURS = ((0, 110, 150), (10, 200, 255))
+CONFIRM_COLOURS = ((13, 110, 190), (22, 200, 255))
+# At reference size: a plate is 115x54, and Confirm sits 181 right of Cancel.
+PLATE_WIDTHS, PLATE_HEIGHTS = (80, 130), (32, 66)
+PLATE_GAP, PLATE_GAP_SLACK, PLATE_LEVEL_SLACK = 181, 12, 6
+
+
+def _plates(hsv: np.ndarray, colours, scale: float) -> List[Tuple[float, float]]:
+    """Middles of the button-sized blocks of one colour. Letters are closed over."""
+    side = max(3, round(9 * scale))
+    mask = cv2.morphologyEx(cv2.inRange(hsv, *colours), cv2.MORPH_CLOSE,
+                            np.ones((side, side), np.uint8))
+    blocks = cv2.connectedComponentsWithStats(mask)[2][1:]
+    return [(x + w / 2, y + h / 2) for x, y, w, h, area in blocks
+            if PLATE_WIDTHS[0] <= w / scale <= PLATE_WIDTHS[1]
+            and PLATE_HEIGHTS[0] <= h / scale <= PLATE_HEIGHTS[1]
+            and area > 0.75 * w * h]
+
+
+def confirm_beside_cancel(patch: np.ndarray, scale: float) -> Optional[Tuple[float, float]]:
+    """Middle of an orange button with a red one beside it, or None.
+
+    Over 180 frames of every task this answered for the two real questions
+    among them and for nothing else.
+    """
+    if patch.size == 0:
+        return None
+    hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
+    reds = _plates(hsv, CANCEL_COLOURS, scale)
+    for x, y in _plates(hsv, CONFIRM_COLOURS, scale):
+        if any(abs((x - rx) / scale - PLATE_GAP) <= PLATE_GAP_SLACK
+               and abs(y - ry) / scale <= PLATE_LEVEL_SLACK for rx, ry in reds):
+            return x, y
+    return None
 
 
 def is_grey(patch: np.ndarray) -> bool:

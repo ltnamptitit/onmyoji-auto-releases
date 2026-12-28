@@ -60,7 +60,8 @@ thoát từ đó đã tính là thua, không có trận nào kịp chạy. Đủ
 đóng nhận bằng `lineupLocked.png` (0,96; ổ mở 0,64), bấm 3 lần không đổi thì để yên và
 vẫn chạy tiếp. Hộp thoại rời trận ở mọi lúc khác vẫn là Cancel. Mũi tên tìm bằng ảnh (`battleBack.png`), không
 bấm theo toạ độ: máy chừa lề cho camera đẩy hàng nút vào trong (x=100 thay vì 33), và bản
-3.50.3 bấm trượt vì vậy. Đang cố thua thì không bao giờ bấm Sẵn sàng; không thoát được thì
+3.50.3 bấm trượt vì vậy. Hộp thoại rời trận nhận bằng hai nút đỏ/cam cạnh nhau chứ
+không bằng chữ, vì bản Đài viết khác và chưa có ảnh. Đang cố thua thì không bao giờ bấm Sẵn sàng; không thoát được thì
 dừng ngay.
 
 Thẻ đã đóng dấu **KO** không khớp mẫu thẻ địch nên bị bỏ qua ngay, không tốn lần

@@ -435,6 +435,8 @@ LOST_MARK_TO_CARD: Point = (9, -7)
 # camera moves the row inwards (x=100 on a 2400x1080 one, 33 on another).
 RAID_THROW_BACK_REGION: Region = left(((0, 0), (230, 72)))
 RAID_THROW_CONFIRM: Point = centre((652, 376))
+# Both buttons of that question, with room to spare on every side.
+RAID_LEAVE_BUTTONS_REGION: Region = middle(centre(((380, 310), (745, 445))))
 # Where a card's Attack button sits relative to the card itself.
 #
 # The popup opens over its own card rather than in a fixed place, so this is

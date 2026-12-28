@@ -2150,3 +2150,54 @@ def test_the_builder_passes_the_losses(on, losses):
         {"keep_level": on, "throw_losses": 5}))
     made = tasks.build_realm_raid(1, bare_control(), config, None, None)
     assert made._throw_losses == losses
+
+
+def framed(name):
+    return read_image(str(Path(__file__).parent / "fixtures" / name))
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.42, 1.706, 1.92])
+def test_a_question_is_known_by_its_buttons_not_its_words(scale):
+    dialog = framed("souls/other_question.jpg")
+    dialog = cv2.resize(dialog, None, fx=scale, fy=scale)
+    x, y = realm_raid.confirm_beside_cancel(dialog, scale)
+    assert abs(x / scale - 350) <= 3 and abs(y / scale - 193) <= 3
+
+
+@pytest.mark.parametrize("name", ["wide/battle_inset_jp.png", "wide/ready.jpg",
+                                  "wide/raid_individual.jpg", "wide/reward.jpg"])
+def test_a_screen_without_a_question_has_no_confirm(name):
+    frame = framed(name)
+    assert realm_raid.confirm_beside_cancel(frame, frame.shape[0] / 633) is None
+
+
+def test_a_question_in_unknown_words_is_confirmed_on_a_long_phone(monkeypatch):
+    """The arrow, then Confirm, on the player's own screen, with no word read."""
+    frame = framed("wide/battle_inset_jp.png")
+    k = 1080 / 633
+    dialog = cv2.resize(framed("souls/other_question.jpg"), None, fx=k, fy=k)
+    asked = frame.copy()
+    # Confirm of the question lies at (350, 193) in the cut and (652, 376) in the
+    # game, whose middle is at 561.
+    left, top = round(1200 + (652 - 561 - 350) * k), round((376 - 193) * k)
+    asked[top:top + dialog.shape[0], left:left + dialog.shape[1]] = dialog
+    control = bare_control(client=(2400, 1080))
+    shown = [frame]
+    control._grab = lambda gray, *_a, **_k: (
+        cv2.cvtColor(shown[0], cv2.COLOR_BGR2GRAY) if gray else shown[0])
+    taps = []
+
+    def click(point):
+        taps.append(point)
+        shown[0] = asked
+        return True
+
+    control.click = click
+    worker = RealmRaidWorker(hwnd=1, control=control, throw_losses=5)
+    monkeypatch.setattr(worker, "_sleep", lambda _seconds: None)
+    worker._throwing = True
+    assert worker._handle_throw() and worker._handle_throw()
+    arrow, confirm = taps
+    assert max(abs(arrow[0] - 170), abs(arrow[1] - 50)) <= 6
+    assert abs(confirm[0] - (1200 + 91 * k)) <= 6 and abs(confirm[1] - 376 * k) <= 6
+    assert worker._thrown == 1
