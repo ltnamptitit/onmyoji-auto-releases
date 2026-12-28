@@ -25,6 +25,8 @@ limits = [
 [tasks.realm_raid.options]
 auto_refresh = "A loss uses up that card and the board never changes by itself, so the task presses Refresh for a new board of opponents."
 stop_when_out_of_tickets = "Out of personal tickets, stop and report finished."
+keep_level = "Lose a few battles on purpose on each personal board before winning all nine, so the next board gets no harder."
+throw_losses = "How many battles to enter and leave on each board while keeping the level."
 then_guild = "Out of personal tickets, move to the Guild tab and stop when the guild attempts run out. Without a guild, stop as usual."
 stop_on_defeat = "A lost battle closes the defeat panel and stops, spending no more tickets."
 notify_on_defeat = "Each lost battle shows a Windows notification, and the task carries on."

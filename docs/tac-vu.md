@@ -48,6 +48,17 @@ không đủ vé, hoặc 3 lần bấm thử không vào trận) bot bấm tab G
 bảng vẫn là bảng cá nhân (chưa vào hội) thì dừng như thường. Hết lượt hội thì
 dừng theo "Tự dừng khi hết vé".
 
+"Giữ độ khó": thắng cả 9 thẻ thì bảng sau lên một cấp, nên bot cố tình thua đủ số đã
+chọn (mặc định 5) rồi mới đánh thắng cả 9: thẻ chưa đụng trước, thẻ có dấu thua sau cùng.
+Thứ tự đó làm cho nhìn bảng là biết đang ở bước nào: hết thẻ chưa đụng thì không thua
+nữa. Số trận thua đếm bằng dấu thua (`lost.png`, ngưỡng 0,7: trên máy 2400x1080 năm dấu
+thật chỉ đạt 0,80-0,98), lấy số lớn hơn giữa đó và số bot tự đếm. Còn thẻ thua thì không
+Refresh, trừ khi đã thua thật 3 trận trên bảng đó. Thoát trận là mũi
+tên góc trái trên rồi Confirm, chỉ `_handle_throw` được bấm và chỉ với trận nó vừa mở để
+thua; hộp thoại rời trận ở mọi lúc khác vẫn là Cancel. Hai trận liền không thoát được thì
+dừng. **Chưa thử trong game thật**: chưa biết mũi tên ở màn chuẩn bị có mở hộp thoại
+không, nên sau 4 lần bấm mà vẫn ở màn đó thì bot bấm Sẵn sàng rồi thoát trong trận.
+
 Thẻ đã đóng dấu **KO** không khớp mẫu thẻ địch nên bị bỏ qua ngay, không tốn lần
 bấm nào.
 

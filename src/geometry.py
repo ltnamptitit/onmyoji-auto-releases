@@ -416,16 +416,19 @@ GUILD_TAB_POINT: Point = centre((1078, 378))
 # themselves at 246 and 264.
 GUILD_ATTEMPTS_REGION: Region = middle(centre(((232, 492), (288, 522))))
 
-# Cancel on "Sure you want to leave the battle?". Confirm sits at (652, 376) and
-# is deliberately *not* recorded: pressing it throws the fight away along with
-# the ticket that paid for it, so nothing in this app should be able to reach it.
+# Cancel on "Sure you want to leave the battle?".
 RAID_LEAVE_CANCEL: Point = centre((470, 376))
 
-# There is deliberately no raid back-arrow coordinate. One was added so the raid
-# loop could leave a screen it did not recognise, and withdrawn the next day: a
-# raid battle matches no template at all, so "unrecognised" is the ordinary state
-# during every fight, and the press landed mid-battle on "Sure you want to leave
-# the battle?". A loop that cannot read the screen has no business navigating it.
+# The two presses that throw a fight away: the back arrow, then Confirm. Only
+# "Giữ độ khó" may use them, and only on a fight it opened to lose — see
+# RealmRaidWorker._handle_throw. They are no way off an unrecognised screen: an
+# arrow used for that was withdrawn once already, because a raid battle matches
+# no template at all, so "unrecognised" is the ordinary state during every fight.
+# From the middle of a card's lost mark to where section.png would match the same
+# card. Measured on a 2400x1080 board: 15 to 17 across, 12 up, at 1.706 scale.
+LOST_MARK_TO_CARD: Point = (9, -7)
+RAID_THROW_BACK: Point = left((45, 32))
+RAID_THROW_CONFIRM: Point = centre((652, 376))
 # Where a card's Attack button sits relative to the card itself.
 #
 # The popup opens over its own card rather than in a fixed place, so this is

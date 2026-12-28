@@ -190,6 +190,7 @@ def stub_control(monkeypatch):
         ("RESIZE_SETTLE_SECONDS", 0.0),
         ("AMNESTY_POLL_SECONDS", 0.01),
         ("GUILD_SWITCH_SETTLE_SECONDS", 0.01),
+        ("THROW_PRESS_GAP_SECONDS", 0.0),
     ):
         monkeypatch.setattr(realm_raid, name, value)
 
@@ -608,16 +609,13 @@ def test_the_leave_battle_dialog_is_cancelled_before_anything_else(stub_control)
 
 
 def test_the_leave_battle_dialog_is_never_confirmed(stub_control):
-    """The Confirm button has no coordinate in this app, and must not gain one."""
-    worker = stub_control(matches={realm_raid.TPL_LEAVE_BATTLE: (560, 281)})
-
-    for _ in range(5):
-        worker._step()
-
-    assert set(worker._control.clicks) == {worker._leave_cancel}
-    assert not hasattr(geometry, "RAID_LEAVE_CONFIRM"), (
-        "a coordinate for Confirm was added; nothing should be able to press it"
-    )
+    """Confirm is only for a fight "Giữ độ khó" opened to lose; see _handle_throw."""
+    for losses in (0, 4):
+        worker = stub_control(matches={realm_raid.TPL_LEAVE_BATTLE: (560, 281)},
+                              throw_losses=losses)
+        for _ in range(5):
+            worker._step()
+        assert set(worker._control.clicks) == {worker._leave_cancel}
 
 
 def test_the_escape_only_ever_clicks_an_empty_corner(stub_control):
@@ -1884,3 +1882,187 @@ def test_the_builder_passes_both_switches():
                                           "notify_on_defeat": True}))
     made = tasks.build_realm_raid(1, bare_control(), config, None, None)
     assert made._stop_on_defeat and made._notify_on_defeat
+
+
+# ── keeping the level by losing on purpose ──────────────────────────────────
+
+CARDS = [(x, y) for y in (141, 259, 377) for x in (380, 672, 964)]
+
+
+class RaidGame:
+    """A game that plays along: a board, fights, and the way out of them."""
+
+    def __init__(self, worker, lost=0, leaves=True, ready_first=False):
+        self.control, self.worker = worker._control, worker
+        self.cards = {card: "lost" if i < lost else "open"
+                      for i, card in enumerate(CARDS)}
+        self.leaves, self.ready_first = leaves, ready_first
+        self.fighting, self.log, self.boards = None, [], 0
+        self.control.match_score = 0.95
+        self.real_click = self.control.click
+        self.control.click = self.click
+        self.show("board")
+
+    def show(self, screen):
+        self.screen = screen
+        c = self.control
+        c.matches, c.many = {}, {}
+        if screen == "board":
+            for template, state in ((realm_raid.TPL_SECTION, "open"),
+                                    (realm_raid.TPL_LOST, "lost")):
+                points = [p for p, s in self.cards.items() if s == state]
+                if state == "lost":      # the mark sits beside where the card matches
+                    dx, dy = geometry.LOST_MARK_TO_CARD
+                    points = [(x - dx, y - dy) for x, y in points]
+                c.many[template] = points
+                if points:
+                    c.matches[template] = points[0]
+            c.matches[realm_raid.TPL_REFRESH] = REFRESH_AT
+        elif screen == "ready":
+            c.matches[realm_raid.TPL_READY_TAP] = (560, 616)
+        elif screen == "ask":
+            c.matches[realm_raid.TPL_LEAVE_BATTLE] = (560, 281)
+        elif screen == "failed":
+            c.matches[realm_raid.TPL_FAILED] = (379, 174)
+        elif screen == "won":
+            c.matches[realm_raid.TPL_FINISHED_BATTLE] = (560, 200)
+
+    def click(self, point):
+        if not self.real_click(point):
+            return False
+        point, w = tuple(point), self.worker
+        if self.screen == "board" and point in self.cards:
+            self.fighting = point
+            dx, dy = geometry.ATTACK_BUTTON_OFFSET
+            self.control.match_point = (point[0] + dx, point[1] + dy)
+        elif self.screen == "board" and point == self.control.match_point:
+            self.show("ready" if self.ready_first else "fight")
+        elif self.screen == "board" and point == REFRESH_AT:
+            self.deal("refresh")
+            self.show("board")
+        elif self.screen == "ready" and point == w._ready_button:
+            self.show("fight")
+        elif self.screen == "fight" and point == w._throw_back and self.leaves:
+            self.show("ask")
+        elif self.screen == "ask" and point == w._throw_confirm:
+            self.end("lost", "failed")
+        elif self.screen in ("failed", "won"):
+            if set(self.cards.values()) == {"won"}:
+                self.deal("new board")
+            self.show("board")
+        return True
+
+    def deal(self, how):
+        self.log.append(how)
+        self.boards += 1
+        self.cards = dict.fromkeys(CARDS, "open")
+
+    def end(self, state, screen):
+        self.log.append(state)
+        self.cards[self.fighting] = state
+        self.show(screen)
+
+    def play(self, until, passes=900, beaten=False):
+        for _ in range(passes):
+            if until(self):
+                return
+            if self.screen == "fight" and not self.worker._throwing:
+                self.end(*(("lost", "failed") if beaten else ("won", "won")))
+            if self.worker._step():
+                return
+        raise AssertionError("never got there: %s on %s" % (self.log, self.screen))
+
+
+@pytest.mark.parametrize("ready_first", [False, True])
+def test_each_board_is_lost_enough_then_won_outright(stub_control, ready_first):
+    worker = stub_control(throw_losses=5, auto_refresh=True, stop_on_defeat=True)
+    game = RaidGame(worker, ready_first=ready_first)
+    game.play(lambda g: g.boards == 2)
+    board = ["lost"] * 5 + ["won"] * 9 + ["new board"]
+    assert game.log == board * 2
+    assert worker._defeats == 0, "a loss asked for was reported as a defeat"
+
+
+def test_losses_already_on_the_board_count(stub_control):
+    game = RaidGame(stub_control(throw_losses=4), lost=3)
+    game.play(lambda g: g.boards == 1)
+    assert game.log == ["lost"] + ["won"] * 9 + ["new board"]
+
+
+def test_a_board_already_past_losing_is_finished_not_thrown(stub_control):
+    game = RaidGame(stub_control(throw_losses=5), lost=2)
+    game.cards = {card: "lost" if i < 2 else "won" for i, card in enumerate(CARDS)}
+    game.show("board")
+    game.play(lambda g: g.boards == 1)
+    assert game.log == ["won"] * 2 + ["new board"]
+
+
+def test_opponents_too_strong_end_in_a_re_roll_not_for_ever(stub_control, monkeypatch):
+    monkeypatch.setattr(realm_raid, "DEFEAT_DEBOUNCE_SECONDS", 0.0)
+    game = RaidGame(stub_control(throw_losses=5), lost=5)
+    game.cards = {card: "lost" if i < 5 else "won" for i, card in enumerate(CARDS)}
+    game.show("board")
+    game.play(lambda g: g.boards == 1, beaten=True)
+    assert game.log == ["lost"] * realm_raid.REAL_LOSS_LIMIT + ["refresh"]
+
+
+def test_every_lost_mark_of_a_long_phone_is_counted():
+    """Cut from a player's 2400x1080 board; 0.9 saw two of these five."""
+    path = Path(__file__).parent / "fixtures" / "wide" / "raid_five_lost_jp.png"
+    control = bare_control(client=(2400, 1080))
+    frame = read_image(str(path))
+    control._grab = lambda *_a, **_k: frame
+    control.client = "jp"
+    control.begin_frame()
+    worker = RealmRaidWorker(hwnd=1, control=control, throw_losses=5)
+    lost = worker._lost_cards()
+    untouched = control.find_all(realm_raid.TPL_SECTION, threshold=0.9)
+    assert len(lost) == 5 and len(untouched) == 4
+    # Named where section.png names the cards below them in the same column.
+    columns = [x for x, _ in untouched]
+    assert all(min(abs(x - c) for c in columns) <= 8 for x, _ in lost)
+
+
+def test_a_mark_that_is_not_read_does_not_lose_the_whole_board(stub_control):
+    game = RaidGame(stub_control(throw_losses=4))
+    show = game.show
+
+    def without_marks(screen):
+        show(screen)
+        game.control.many.pop(realm_raid.TPL_LOST, None)
+        game.control.matches.pop(realm_raid.TPL_LOST, None)
+
+    game.show = without_marks
+    game.play(lambda g: g.boards == 1)
+    assert game.log.count("lost") == 4
+
+
+def test_a_fight_that_cannot_be_left_ends_the_run(stub_control):
+    worker = stub_control(throw_losses=4)
+    game = RaidGame(worker, leaves=False)
+    game.play(lambda g: False)
+    assert "giữ độ khó" in worker._finish_message
+    assert game.log.count("won") < realm_raid.BOARD_CARDS
+
+
+def test_nothing_is_thrown_with_the_option_off(stub_control):
+    worker = stub_control()
+    game = RaidGame(worker)
+    game.play(lambda g: g.log.count("won") == 9)
+    assert "lost" not in game.log
+    assert worker._throw_back not in worker._control.clicks
+
+
+def test_the_guild_board_is_never_thrown(stub_control):
+    worker = stub_control(throw_losses=4)
+    RaidGame(worker)
+    worker._on_guild_board = lambda: True
+    assert not worker._wants_a_loss()
+
+
+@pytest.mark.parametrize("on, losses", [(True, 5), (False, 0)])
+def test_the_builder_passes_the_losses(on, losses):
+    config = tasks.merge_layers(tasks.coerce_app(None), tasks.BY_ID["realm_raid"].coerce(
+        {"keep_level": on, "throw_losses": 5}))
+    made = tasks.build_realm_raid(1, bare_control(), config, None, None)
+    assert made._throw_losses == losses

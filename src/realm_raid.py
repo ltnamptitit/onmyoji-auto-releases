@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 import pywintypes
 import win32gui
@@ -275,6 +275,26 @@ DEFEAT_DEBOUNCE_SECONDS = 8.0
 # one more round of presses each time, which is cheap next to parking for good.
 REFUSAL_AMNESTY_SECONDS = 60.0
 AMNESTY_POLL_SECONDS = 1.0
+# Losing on purpose, to keep the board at its level ("Giữ độ khó"). The back
+# arrow is pressed this far apart until the game asks whether to leave: early
+# presses land on the loading screen and do nothing.
+THROW_PRESS_GAP_SECONDS = 1.5
+# Presses without that question before the deployment screen, if that is what is
+# up, is played past with Ready, and before the fight is left to run.
+THROW_PRESSES_BEFORE_READY = 4
+THROW_PRESS_LIMIT = 12
+# Fights in a row that could not be left before the run ends. Carrying on would
+# win the board the player asked not to win.
+THROW_FAILURE_LIMIT = 2
+# Barriers on an individual board.
+BOARD_CARDS = 9
+# For counting the lost marks. On a 2400x1080 phone the stretch to template size
+# left five real marks scoring 0.80 to 0.98, and 0.9 saw two of them; everything
+# that is not one stays under 0.49 (see TPL_LOST).
+LOST_COUNT_ACCURACY = 0.7
+# Fights lost for real on one board before its lost cards are given up on and
+# the list re-rolled. Without it an opponent too strong is fought for ever.
+REAL_LOSS_LIMIT = 3
 
 
 
@@ -304,6 +324,7 @@ class RealmRaidWorker(TaskWorker):
         stop_on_defeat: bool = False,
         notify_on_defeat: bool = False,
         then_guild: bool = False,
+        throw_losses: int = 0,
     ) -> None:
         # A caller running several windows at once shares one GameControl per
         # window with the UI, so the preview and the loop capture through the
@@ -311,7 +332,10 @@ class RealmRaidWorker(TaskWorker):
         # being passed down rather than a handle alone.
         super().__init__("RealmRaidWorker", hwnd, control, on_finished, on_error)
         self._accuracy = accuracy
-        self._auto_refresh = auto_refresh
+        # Fights to lose on purpose on each individual board; 0 is off.
+        self._throw_losses = throw_losses
+        # Re-rolling at the first loss would undo the point of losing.
+        self._auto_refresh = auto_refresh and not throw_losses
         self._stop_when_out_of_tickets = stop_when_out_of_tickets
         self._accept_wanted_quest = accept_wanted_quest
         self._stop_on_defeat = stop_on_defeat
@@ -326,6 +350,23 @@ class RealmRaidWorker(TaskWorker):
         # Why the run ended by itself, when it was not the tickets.
         self._finish_message = ""
         self._leave_cancel = self._geometry.point(geometry.RAID_LEAVE_CANCEL)
+        self._throw_back = self._geometry.point(geometry.RAID_THROW_BACK)
+        self._throw_confirm = self._geometry.point(geometry.RAID_THROW_CONFIRM)
+        # Whether the card about to be attacked is one to lose, and whether the
+        # fight now on screen is.
+        self._throw_next = False
+        self._throwing = False
+        self._throw_confirmed = False
+        self._throw_presses = 0
+        self._throw_failures = 0
+        # Lost for real on this board; see REAL_LOSS_LIMIT.
+        self._real_losses = 0
+        # Thrown on this board, and whether a fight was won since the last one.
+        self._thrown = 0
+        self._won_since_throw = False
+        # Whether the defeat panel, next or showing, is one asked for.
+        self._loss_expected = False
+        self._loss_was_thrown = False
         self._ready_button = self._geometry.point(geometry.TAP_READY_BUTTON)
         self._popup_dismiss = self._geometry.point(geometry.POPUP_DISMISS_POINT)
         self._ticket_region = self._geometry.region(geometry.TICKET_TEXT_REGION)
@@ -494,6 +535,9 @@ class RealmRaidWorker(TaskWorker):
             # First: an invite dialog sits on top of everything and swallows
             # every click underneath it, so nothing else can make progress.
             self._handle_wanted_invite,
+            # A fight opened to be lost. Ahead of the next one, which would
+            # answer Cancel to the very question this is waiting for.
+            self._handle_throw,
             # Then the one modal that costs something to ignore: a fight is
             # running behind it, and the board still matches straight through.
             self._handle_leave_battle,
@@ -551,6 +595,8 @@ class RealmRaidWorker(TaskWorker):
                 # Hold still rather than attack: a click would start a battle
                 # and the next reading would land on the wrong screen again.
                 return False
+            # Decided here, where the board is clear: an open card dims it.
+            self._throw_next = self._wants_a_loss()
             # TICKETS_LEFT, or TICKETS_PROBE — which attacks in exactly the
             # same way, and is judged by whether a battle follows.
             if self._handle_enemy_section(section):
@@ -690,6 +736,7 @@ class RealmRaidWorker(TaskWorker):
         # anything any more.
         self._refused.clear()
         self._last_enemy = None
+        self._thrown = self._real_losses = 0
         self._sleep(REFRESH_SETTLE_SECONDS)
         return True
 
@@ -932,11 +979,117 @@ class RealmRaidWorker(TaskWorker):
 
 
 
+    def _wants_a_loss(self) -> bool:
+        """Whether the next card on this board is to be lost on purpose.
+
+        A board goes: lose the wanted number, win the untouched cards, then win
+        the lost ones back. Those come last (see _pick_enemy), so a board with
+        nothing untouched left is past losing, however few marks remain on it.
+
+        The marks on the board are what count, so losses from before Start and
+        fights lost honestly are part of the number. The loop's own tally backs
+        them up: a mark that went unread would otherwise have it losing for ever.
+        """
+        if not self._throw_losses or self._on_guild_board():
+            return False
+        untouched = self._control.find_all(TPL_SECTION, threshold=self._accuracy)
+        if self._won_since_throw and len(untouched) >= BOARD_CARDS:
+            # All nine open again after a win: the game dealt a new board.
+            self._thrown = self._real_losses = 0
+        if all(self._has_refused(card) for card in untouched):
+            return False
+        return max(len(self._lost_cards()), self._thrown) < self._throw_losses
+
+    def _lost_cards(self) -> List[Point]:
+        """The cards carrying a lost mark, named as section.png would name them."""
+        dx, dy = self._geometry.size(geometry.LOST_MARK_TO_CARD)
+        return [(x + dx, y + dy) for x, y in self._control.find_all(
+            TPL_LOST, threshold=LOST_COUNT_ACCURACY, gray=False)]
+
+    def _board_is_up(self) -> bool:
+        """Whether the raid board is still on screen after an attack.
+
+        Untouched cards say so, except while winning lost ones back, when there
+        may be none: the Refresh button stands in for them then.
+        """
+        return (self._find(TPL_SECTION) is not None
+                or bool(self._throw_losses) and self._find(TPL_REFRESH) is not None)
+
+    def _attack_landed(self) -> bool:
+        """Wait for the fight; False when the press started nothing.
+
+        The one place a fight becomes one to throw: straight after a press that
+        made the board go away, on a card chosen for it.
+        """
+        started = self._wait_for_battle_to_take_over()
+        # A panel still owed from the last fight is not going to come now.
+        self._loss_expected = False
+        if started and self._throw_next and not self._passes_refused:
+            logger.info("Losing this one on purpose (%d so far on this board, "
+                        "%d wanted)", self._thrown, self._throw_losses)
+            self._throwing = True
+            self._throw_confirmed = False
+            self._throw_presses = 0
+        self._throw_next = False
+        return started
+
+    def _handle_throw(self) -> bool:
+        """Leave the fight that was opened to be lost.
+
+        Back arrow until the game asks, then Confirm. Ends by itself the moment
+        any other screen shows, so neither press can land on one.
+        """
+        if not self._throwing:
+            return False
+        if self._find(TPL_LEAVE_BATTLE) is not None:
+            if self._control.click(self._throw_confirm) and not self._throw_confirmed:
+                self._throw_confirmed = True
+                self._throw_failures = 0
+                self._thrown += 1
+                self._won_since_throw = False
+                self._loss_expected = True
+                self._note_battle()
+                logger.info("Left the battle (%d/%d on this board)",
+                            self._thrown, self._throw_losses)
+            self._sleep(POPUP_SETTLE_SECONDS)
+            return True
+        if (self._throw_confirmed
+                or self._find(TPL_SECTION) is not None
+                or self._find(TPL_REFRESH) is not None
+                or self._find(TPL_RAID_ENTRY) is not None
+                or self._find(TPL_CLAIM_REWARD) is not None
+                or self._find(TPL_FAILED, gray=False) is not None
+                or self._find(TPL_FINISHED_BATTLE, gray=False,
+                              scales=VICTORY_DRUM_SCALES) is not None):
+            self._throwing = False
+            return False
+        if self._throw_presses >= THROW_PRESS_LIMIT:
+            self._throwing = False
+            self._throw_failures += 1
+            logger.warning("Could not leave the battle after %d presses (%d in a "
+                           "row); letting it run", self._throw_presses,
+                           self._throw_failures)
+            if self._throw_failures >= THROW_FAILURE_LIMIT:
+                self._finish_message = tr(
+                    "Không thoát được trận để giữ độ khó — đã dừng để khỏi "
+                    "thắng cả bảng.")
+                self._finish_now = True
+            return True
+        if (self._throw_presses == THROW_PRESSES_BEFORE_READY
+                and self._handle_ready_prompt()):
+            # The arrow does not leave from here. Start the fight, then leave.
+            self._throw_presses += 1
+            return True
+        if self._control.click(self._throw_back):
+            self._throw_presses += 1
+        self._sleep(THROW_PRESS_GAP_SECONDS)
+        return True
+
     def _handle_leave_battle(self) -> bool:
         """Answer "Sure you want to leave the battle?" with Cancel.
 
-        Always Cancel. Confirm ends a fight this loop paid a ticket to start,
-        and no coordinate for it exists anywhere in the app.
+        Always Cancel here. Confirm ends a fight this loop paid a ticket to
+        start; the only fights it leaves are the ones _handle_throw opened to.
 
         The loop no longer opens this dialog itself — the blind back-arrow press
         that used to is gone — but a person can, and a bot that walks past it
@@ -1088,6 +1241,7 @@ class RealmRaidWorker(TaskWorker):
         if position is None:
             return False
         self._note_battle()
+        self._won_since_throw = True
         self._stuck_count = 0
         logger.info("Claiming reward")
         # Two clicks: the first closes the result panel, the second confirms.
@@ -1163,7 +1317,7 @@ class RealmRaidWorker(TaskWorker):
                         position, self._last_enemy, self._stuck_count)
             # Judged only once the fight has had its chance to take over, so a
             # press is never counted as refused while its battle is loading.
-            self._press_refused = self._wait_for_battle_to_take_over() is False
+            self._press_refused = self._attack_landed() is False
         return True
 
     def _give_up_on_attacking(self) -> bool:
@@ -1230,6 +1384,12 @@ class RealmRaidWorker(TaskWorker):
                 TPL_SECTION, threshold=self._accuracy):
             if not self._has_refused(point):
                 return point
+        if (self._throw_losses and self._real_losses < REAL_LOSS_LIMIT
+                and not self._on_guild_board()):
+            # Only once nothing untouched is left: see _wants_a_loss.
+            for point in self._lost_cards():
+                if not self._has_refused(point):
+                    return point
         return None
 
     def _card_on_the_board(self, approximate: Point) -> Point:
@@ -1375,6 +1535,7 @@ class RealmRaidWorker(TaskWorker):
         if position is None:
             return False
         self._note_battle()
+        self._won_since_throw = True
         logger.info("Battle finished")
         self._control.click(position)
         return True
@@ -1407,6 +1568,15 @@ class RealmRaidWorker(TaskWorker):
                  or now - self._last_defeat_at > DEFEAT_DEBOUNCE_SECONDS)
         self._last_defeat_at = now
         if fresh:
+            self._loss_was_thrown = self._loss_expected
+            self._loss_expected = False
+        if self._loss_was_thrown:
+            # Asked for, so neither a defeat to report nor one to stop on.
+            self._control.click(position)
+            self._stall.moved_on("defeat")
+            return True
+        if fresh:
+            self._real_losses += 1
             self._defeats += 1
             logger.info("Defeated (%d this run); will refresh the enemy list",
                         self._defeats)
@@ -1550,7 +1720,7 @@ class RealmRaidWorker(TaskWorker):
             # so there is no battle to wait for and nothing to report.
             return
         logger.info("Attack button score=%.3f at %s — clicked", score, position)
-        self._press_refused = self._wait_for_battle_to_take_over() is False
+        self._press_refused = self._attack_landed() is False
 
     def _wait_for_battle_to_take_over(self) -> bool:
         """Wait until the raid board is off screen, or give up and move on.
@@ -1571,7 +1741,7 @@ class RealmRaidWorker(TaskWorker):
                 logger.info("Game refused the attack: not enough passes")
                 self._passes_refused = True
                 return True
-            if self._find(TPL_SECTION) is None:
+            if not self._board_is_up():
                 return True
             self._sleep(ATTACK_HANDOVER_POLL)
         logger.info(

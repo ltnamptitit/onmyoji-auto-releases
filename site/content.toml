@@ -37,6 +37,8 @@ limits = [
 [tasks.realm_raid.options]
 auto_refresh = "Thua là mất lượt ở thẻ đó và bảng sẽ không tự đổi, nên tác vụ bấm Refresh lấy bảng đối thủ mới."
 stop_when_out_of_tickets = "Hết vé cá nhân thì dừng và báo xong."
+keep_level = "Mỗi bảng cá nhân cố tình thua vài trận rồi mới đánh thắng cả 9 thẻ, để bảng sau không khó lên."
+throw_losses = "Số trận vào rồi thoát ngay ở mỗi bảng khi bật giữ độ khó."
 then_guild = "Hết vé cá nhân thì sang tab Guild, hết lượt hội mới dừng. Chưa có hội thì dừng như thường."
 stop_on_defeat = "Thua một trận là đóng bảng thua rồi dừng, không tiêu thêm vé."
 notify_on_defeat = "Mỗi trận thua hiện một thông báo của Windows, tác vụ vẫn chạy tiếp."

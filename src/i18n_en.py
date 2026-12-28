@@ -585,6 +585,14 @@ EN: Dict[str, str] = {
         "Raids other players' realms in the target order you chose, and stops by itself when the tickets run out.",
     "Thua thì đổi danh sách đối thủ":
         "Refresh the opponents after a loss",
+    "Giữ độ khó: cố tình thua bớt":
+        "Keep the level: lose some on purpose",
+    "Số trận cố tình thua mỗi bảng":
+        "Losses per board",
+    "\"Giữ độ khó\": thắng hết 9 kết giới thì bảng sau khó hơn một cấp. Bật mục này thì ở mỗi bảng cá nhân tác vụ vào trận rồi thoát ra ngay cho tới khi đủ số trận thua đã chọn, sau đó đánh thắng cả 9 thẻ, gồm cả các thẻ vừa thua. Trận thua thật cũng được tính vào số đó; thua thật 3 trận trên một bảng thì bỏ các thẻ thua và bấm Refresh. Không áp dụng cho kết giới hội.":
+        "\"Keep the level\": winning all 9 realms makes the next board one level harder. With this on, on each personal board the task enters battles and leaves at once until it has the number of losses you chose, then wins all 9 cards, the ones it just lost included. Real losses count towards that number; after 3 real losses on one board it gives up on the lost cards and presses Refresh. Does not apply to guild realms.",
+    "Không thoát được trận để giữ độ khó — đã dừng để khỏi thắng cả bảng.":
+        "Could not leave the battle to keep the level — stopped so as not to win the whole board.",
     "Tự dừng khi hết vé":
         "Stop when out of tickets",
     "Hết vé thì phá kết giới hội":

@@ -419,7 +419,11 @@ def merge_layers(app: Dict[str, Any], task: Dict[str, Any]) -> Dict[str, Any]:
 # ── Realm Raid ──────────────────────────────────────────────────────────────
 
 REALM_RAID_FIELDS = (
-    Field("auto_refresh", TOGGLE, "Thua thì đổi danh sách đối thủ", default=True),
+    Field("auto_refresh", TOGGLE, "Thua thì đổi danh sách đối thủ", default=True,
+          disabled_when=("keep_level", True)),
+    Field("keep_level", TOGGLE, "Giữ độ khó: cố tình thua bớt", default=False),
+    Field("throw_losses", NUMBER, "Số trận cố tình thua mỗi bảng", default=5,
+          minimum=1, maximum=8, disabled_when=("keep_level", False)),
     Field("stop_when_out_of_tickets", TOGGLE, "Tự dừng khi hết vé", default=True),
     Field("then_guild", TOGGLE, "Hết vé thì phá kết giới hội", default=False),
     Field("stop_on_defeat", TOGGLE, "Thua thì dừng", default=False),
@@ -432,6 +436,13 @@ REALM_RAID_FIELDS = (
                     "kết giới, nên bảng đó sẽ không bao giờ tự đổi. Tác vụ nhận "
                     "ra cả hai đường: bảng kết quả thua ngay sau trận, và dấu "
                     "thua còn lại trên thẻ khi về danh sách."),
+    Field("", NOTE, "\"Giữ độ khó\": thắng hết 9 kết giới thì bảng sau khó hơn "
+                    "một cấp. Bật mục này thì ở mỗi bảng cá nhân tác vụ vào trận "
+                    "rồi thoát ra ngay cho tới khi đủ số trận thua đã chọn, sau "
+                    "đó đánh thắng cả 9 thẻ, gồm cả các thẻ vừa thua. Trận "
+                    "thua thật cũng được tính vào số đó; thua thật 3 trận trên "
+                    "một bảng thì bỏ các thẻ thua và bấm Refresh. Không áp dụng "
+                    "cho kết giới hội."),
     Field("", NOTE, "\"Hết vé thì phá kết giới hội\": hết vé cá nhân thì tác "
                     "vụ bấm sang tab Guild và đánh tiếp ở đó, hết lượt hội mới "
                     "dừng. Không vào được tab Guild (chưa có hội) thì dừng như "
@@ -458,6 +469,8 @@ def build_realm_raid(hwnd, control, config, on_finished, on_error):
         stop_on_defeat=as_bool(config["stop_on_defeat"]),
         notify_on_defeat=as_bool(config["notify_on_defeat"]),
         then_guild=as_bool(config["then_guild"]),
+        throw_losses=(int(config["throw_losses"])
+                      if as_bool(config["keep_level"]) else 0),
         accept_wanted_quest=config["wanted_invite"] == ACCEPT,
         accuracy=realm_raid.DEFAULT_ACCURACY,
         control=control,
